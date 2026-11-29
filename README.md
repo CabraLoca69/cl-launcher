@@ -88,15 +88,15 @@ Los mismos paneles con otros temas:
 
 ## Instalación / Ejecución
 
-Por el momento la forma de instalar y ejecutar es clonar el repo y ejecutar launcher69.py directamente, la interfaz puede tener errores.
+Por el momento la forma de instalar y ejecutar es clonar el repo y ejecutar cl_launcher.py directamente, la interfaz puede tener errores.
 De todas formas deberias tomarte el trabajo de instalar las ['dependencias'](./requirements.txt) necesarias para que esto funcione.
 
 **Fuentes de la marca:** el tema `cl/` usa Cabinet Grotesk, General Sans y JetBrains Mono, que se cargan desde `data/themes/fonts/`. JetBrains Mono viene en el repo; Cabinet Grotesk y General Sans (licencia FFL de [Fontshare](https://www.fontshare.com)) se pueden empaquetar en la app pero no publicar en un repo, así que hay que bajarlas aparte y dejar los `.ttf` (`CabinetGrotesk-Medium/Bold/Extrabold`, `GeneralSans-Regular/Medium/Semibold`) en esa carpeta. Sin ellas la app usa las fuentes del sistema.
 
-Se puede empaquetar ejecutando `build.py` (antes: `pip install -r requirements-dev.txt`, que trae PyInstaller) (decide solo si genera `.exe` o binario según el SO). El resultado queda en `dist/Launcher69/`, ya con la estructura que necesita:
+Se puede empaquetar ejecutando `build.py` (antes: `pip install -r requirements-dev.txt`, que trae PyInstaller) (decide solo si genera `.exe` o binario según el SO). El resultado queda en `dist/cl-launcher/`, ya con la estructura que necesita:
 
 ```
-Launcher69(.exe)
+cl-launcher(.exe)
 _internal/
 data/
     icons/      íconos del launcher
@@ -107,7 +107,7 @@ En Linux, `build.py` usa `data/icons/icon.png`, que la app genera la primera vez
 
 ### Actualizar una instalación existente
 1. Cerrá el launcher.
-2. Reemplazá `Launcher69(.exe)`, `_internal/`, `data/icons/` y `data/themes/` por los de `dist/Launcher69/`.
+2. Reemplazá `cl-launcher(.exe)`, `_internal/`, `data/icons/` y `data/themes/` por los de `dist/cl-launcher/`.
 3. **No borres** `data/databases/` ni `data/cloud_files/`: ahí están tus horas, tu cuenta y el id de la PC.
 
 Al abrirla, la DB vieja (`config.db` + `notas.db`) se migra sola a `launcher.db`. Los archivos viejos quedan como respaldo. Los temas viejos (`theme_*.qss`) se pueden borrar.

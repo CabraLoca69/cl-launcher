@@ -7,7 +7,7 @@ Este documento explica **cómo está organizado el proyecto y qué responsabilid
 El proyecto está organizado en capas, de abajo (datos crudos) hacia arriba (interfaz visible):
 
 ```
-launcher69.py            ← entry point
+cl_launcher.py            ← entry point
         │
         ▼
 interface_files/         ← UI (Qt / PySide6)
@@ -93,7 +93,7 @@ Todo lo que **cambia de comportamiento según el sistema operativo**. Patrón st
 
 - **`base_path.py`** — provee el directorio raíz del proyecto (referencia para todos los paths relativos).
 - **`build.py`** — genera el ejecutable/binario final del programa (script de empaquetado).
-- **`launcher69.py`** — **entry point**. Al arrancar corre la migración pendiente (si hay DB vieja) y resume los meses cerrados. Después decide si:
+- **`cl_launcher.py`** — **entry point**. Al arrancar corre la migración pendiente (si hay DB vieja) y resume los meses cerrados. Después decide si:
   - levantar la interfaz, o
   - lanzar un programa puntual (`--launch "juego" [--platform "plataforma"]`) sin abrir la UI.
 
@@ -101,7 +101,7 @@ Todo lo que **cambia de comportamiento según el sistema operativo**. Patrón st
 
 ## Flujo típico (ejemplo: abrir el launcher y lanzar un juego)
 
-1. `launcher69.py` arranca, migra la DB vieja si hace falta, resume los meses cerrados y, sin argumentos, levanta la UI.
+1. `cl_launcher.py` arranca, migra la DB vieja si hace falta, resume los meses cerrados y, sin argumentos, levanta la UI.
 2. Si 'cloudsync' esta habilitado se baja la informacion desde drive y se mergea.
     (dependiendo la cantidad de datos/velocidad de internet, es practicamente instantaneo)
 3. `ui_handler.py` arma el `event_bus`.

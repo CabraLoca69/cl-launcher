@@ -16,7 +16,7 @@ import base_path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # tests de UI sin pantalla
 
-_TMP_BASE = Path(tempfile.mkdtemp(prefix="launcher69_tests_"))
+_TMP_BASE = Path(tempfile.mkdtemp(prefix="cl_launcher_tests_"))
 # Íconos y temas propios del launcher (los usa la UI)
 for _folder in ("icons", "themes"):
     shutil.copytree(

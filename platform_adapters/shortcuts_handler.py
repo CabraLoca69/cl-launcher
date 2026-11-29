@@ -12,7 +12,7 @@ from data_access.datafiles import ICONS, ICONS_CACHE_DIR
 from helpers.icon_utils import icon_cache_name
 
 logger = logging.getLogger(__name__)
-_SCRIPT = Path(__file__).resolve().parent.parent / "launcher69.py"
+_SCRIPT = Path(__file__).resolve().parent.parent / "cl_launcher.py"
 
 
 def launcher_target() -> tuple[str, str]:
@@ -162,7 +162,7 @@ StartupNotify=true"""
         if not cache_icon_path.exists():
             return Path("/usr/share/pixmaps/default.png")
 
-        icon_dir = Path.home() / ".local/share/icons/launcher69/"
+        icon_dir = Path.home() / ".local/share/icons/cl_launcher/"
         icon_dir.mkdir(parents=True, exist_ok=True)
 
         target = icon_dir / f"launcher_{game_name.lower().replace(' ', '_')}.png"

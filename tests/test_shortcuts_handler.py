@@ -15,7 +15,7 @@ def test_launch_args_include_game_and_platform():
 
 
 def test_frozen_launcher_needs_no_script(monkeypatch):
-    """Congelado, el ejecutable es el launcher: no se le pasa `launcher69.py`."""
+    """Congelado, el ejecutable es el launcher: no se le pasa `cl_launcher.py`."""
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     assert launch_args("steam", "Hollow") == '--launch "Hollow" --platform "steam"'
 

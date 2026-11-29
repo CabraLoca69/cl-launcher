@@ -14,7 +14,7 @@ Convención: `archivo.py :: Clase.metodo(args)` — descripción corta. Los mét
 - `clean()` — borra carpetas de builds anteriores (`build/`, `dist/`, etc.) antes de generar una nueva.
 - `main()` — orquesta el proceso de empaquetado (clean → build).
 
-**`launcher69.py`** (entry point)
+**`cl_launcher.py`** (entry point)
 - `parse_args(argv)` — parsea `--launch` y `--platform` (ignora argumentos desconocidos, ej. de Qt).
 - `main(argv)` — corre la migración pendiente, resume meses cerrados y decide: lanzar un juego o levantar la UI.
 - `start_qt_ui()` — inicializa el event bus Qt antes que el controller (ver `DECISIONES.md`) y levanta la interfaz.
@@ -146,7 +146,7 @@ Patrón repetido en casi todos estos archivos: una clase base/interfaz + una imp
 - `LinuxSelector.run(self, game_path, steam_appid)` — decide en runtime si usar `LinuxNativeRunner` o `LinuxWineRunner` según el tipo de archivo.
 
 **`shortcuts_handler.py`**
-- `launcher_target()` — (suelta) programa del acceso directo: el ejecutable congelado, o Python + `launcher69.py` desde el código.
+- `launcher_target()` — (suelta) programa del acceso directo: el ejecutable congelado, o Python + `cl_launcher.py` desde el código.
 - `launch_args(platform_name, game_name)` — (suelta) argumentos `--launch ... --platform ...` que usan todos los accesos directos.
 - `ShortcutCreator.create_direct_access(...)` / `.create_start_menu_shortcut(...)` — interfaz.
 - `WindowsShortcutCreator` / `LinuxShortcutCreator` — implementaciones, ambas con:

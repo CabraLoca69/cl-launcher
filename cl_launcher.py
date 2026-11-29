@@ -9,7 +9,7 @@ from helpers.games_launcher import GameLauncherController
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="launcher69")
+    parser = argparse.ArgumentParser(prog="cl-launcher")
     parser.add_argument(
         "--launch", metavar="JUEGO", help="lanza un juego sin abrir la UI"
     )

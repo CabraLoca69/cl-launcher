@@ -1,12 +1,14 @@
-# Launcher69
+# cl/ launcher
 
 Launcher de escritorio (Windows y Linux) que trackea el tiempo de juego de cualquier ejecutable y lo sincroniza con Google Drive. UI en PySide6 (`interface_files/qt_*`). La UI Tk se eliminó: la última versión con ella es el tag `ultima-version-tk`.
+Aclaracion:
+ -El nombre es cl/ launcher, pero por temas de python nos vemos obligados a usar cl_launcher y cl-launcher en ejecutables.
 
 ## Comandos
 - Entorno: `source venv/bin/activate` (venv dentro del proyecto, Python 3.14).
 - Instalar deps: `pip install -r requirements.txt`.
 - Herramientas de dev y build (pytest, ruff, mypy, pyinstaller): `pip install -r requirements-dev.txt` (ya instaladas en el venv).
-- Correr: `python launcher69.py` (UI), `--launch "<juego>" [--platform "<plataforma>"]` (lanza un juego sin UI y registra la sesión).
+- Correr: `python cl_launcher.py` (UI), `--launch "<juego>" [--platform "<plataforma>"]` (lanza un juego sin UI y registra la sesión).
 - Tests: `pytest -q`. `tests/conftest.py` redirige `data/` a un directorio temporal.
 - Lint y formato: `ruff check . && ruff format .`
 - Tipos: `mypy .`

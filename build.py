@@ -4,8 +4,8 @@ import shutil
 import subprocess
 
 # Configuración
-SCRIPT_NAME = "launcher69.py"
-EXE_NAME = "Launcher69"
+SCRIPT_NAME = "cl_launcher.py"
+EXE_NAME = "cl-launcher"
 DIST_DIR = os.path.join("dist", EXE_NAME)
 
 
