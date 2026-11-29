@@ -1,4 +1,4 @@
-# Arquitectura — Launcher_exp
+# Arquitectura — cl/ launcher
 
 Este documento explica **cómo está organizado el proyecto y qué responsabilidad tiene cada módulo**. No entra en detalle de funciones internas (eso va en `FUNCIONES.md`); acá el objetivo es que en 2 minutos te ubiques en qué carpeta/archivo tocar cuando necesites cambiar algo.
 

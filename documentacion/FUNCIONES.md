@@ -1,4 +1,4 @@
-# Funciones — Launcher_exp
+# Funciones — cl/ launcher
 
 Convención: `archivo.py :: Clase.metodo(args)` — descripción corta. Los métodos "privados" (`_algo`) están marcados igual, sin distinción especial salvo que importe.
 
