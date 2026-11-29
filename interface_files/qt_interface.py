@@ -8,8 +8,11 @@ from PySide6.QtCore import (
     QEasingCurve,
     QObject,
     QPoint,
+    QPointF,
     QPropertyAnimation,
+    QRectF,
     QSize,
+    QSizeF,
     Qt,
     QThread,
     QTimer,
@@ -371,7 +374,7 @@ class GameDetailPanel(QWidget):
         root_layout.setSpacing(0)
 
         # ── Tarjeta principal: nombre, números y acciones ────────────────
-        card = brand.GlowCard()
+        card = self.card = brand.GlowCard()
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(32, 26, 32, 36)
         card_layout.setSpacing(0)
@@ -617,10 +620,10 @@ class ClearableTreeWidget(QTreeWidget):
 
 
 FAVORITES_PAGE, DETAIL_PAGE = 0, 1
-DOTS_SHAPE = {FAVORITES_PAGE: "sphere", DETAIL_PAGE: "oval"}
+DOTS_SHAPE = {FAVORITES_PAGE: "sphere", DETAIL_PAGE: "orbit"}
 DOTS_LAYOUT: dict[int, dict] = {
     FAVORITES_PAGE: {"center": (0.8, 0.5), "scale": 0.32, "alpha": 0.8},
-    DETAIL_PAGE: {"center": (0.6, 0.78), "scale": 0.26, "alpha": 0.42},
+    DETAIL_PAGE: {"center": (0.5, 0.3), "scale": 0.26, "alpha": 0.6},
 }
 
 
@@ -647,6 +650,8 @@ class PlatformTab(QWidget):
 
         # La nube de puntos vive detrás de los dos paneles y viaja entre ellos
         self.dots = brand.DotField("sphere", **DOTS_LAYOUT[FAVORITES_PAGE])
+        self.dots.orbit_rect = self._card_rect
+        self.dots.orbit_radius = brand.GlowCard.RADIUS
         right = QWidget()
         right.setLayout(_layered(self.dots, self.right_stack))
         get_event_bus().game_started.connect(self._celebrate)
@@ -731,10 +736,17 @@ class PlatformTab(QWidget):
 
     def _show_panel(self, page: int):
         """Cambia el panel derecho (favoritos / detalle) con un fundido; la nube de
-        puntos se va acomodando: esfera en favoritos, óvalo bajo el historial."""
+        puntos se va acomodando: esfera en favoritos, girando alrededor de la tarjeta
+        en el detalle."""
         self.right_stack.setCurrentIndex(page)
         fade_in(self.right_stack.currentWidget())
         self.dots.morph(DOTS_SHAPE[page], **DOTS_LAYOUT[page])
+
+    def _card_rect(self) -> QRectF:
+        """La tarjeta del detalle, en coordenadas de la nube de puntos."""
+        card = self.detail_panel.card
+        top_left = self.dots.mapFromGlobal(card.mapToGlobal(QPoint(0, 0)))
+        return QRectF(QPointF(top_left), QSizeF(card.size()))
 
     def _celebrate(self, platform_name: str, _game_name: str) -> None:
         if platform_name == self.platform_name:

@@ -412,6 +412,43 @@ def sphere_points(n: int) -> list[tuple[float, float, float]]:
     return points
 
 
+def rounded_rect_point(rect: QRectF, radius: float, s: float) -> tuple[float, float]:
+    """Punto a `s` px recorriendo el borde de un rectángulo redondeado (horario,
+    desde la esquina de arriba a la izquierda). Da la vuelta sola: `s` puede ser grande."""
+    r = max(0.0, min(radius, rect.width() / 2, rect.height() / 2))
+    straight = (rect.width() - 2 * r, rect.height() - 2 * r)
+    arc = math.pi * r / 2
+    s %= 2 * (straight[0] + straight[1]) + 4 * arc or 1.0
+    left, top, right, bottom = rect.left(), rect.top(), rect.right(), rect.bottom()
+    starts = (
+        (left + r, top),
+        (right, top + r),
+        (right - r, bottom),
+        (left, bottom - r),
+    )
+    corners = (
+        (right - r, top + r),
+        (right - r, bottom - r),
+        (left + r, bottom - r),
+        (left + r, top + r),
+    )
+    dirs = ((1, 0), (0, 1), (-1, 0), (0, -1))
+    for side in range(4):
+        length = straight[side % 2]
+        if s <= length:
+            return starts[side][0] + dirs[side][0] * s, starts[side][1] + dirs[side][
+                1
+            ] * s
+        s -= length
+        if r and s <= arc:
+            a = (side - 1) * math.pi / 2 + s / r
+            return corners[side][0] + r * math.cos(a), corners[side][1] + r * math.sin(
+                a
+            )
+        s -= arc
+    return starts[0]
+
+
 def text_points(text: str, n: int, gray_from: int) -> tuple[list, list[int]] | None:
     """Puntos que dibujan un texto (el logo `cl/`); los del final van en gris."""
     w, h = 700, 300
@@ -459,11 +496,14 @@ def text_points(text: str, n: int, gray_from: int) -> tuple[list, list[int]] | N
 class DotField(QWidget):
     """Puntos que arman una forma (`sphere` o `logo`), giran despacio y el mouse los empuja.
 
+    Con `orbit` dan vueltas alrededor del rectángulo que devuelve `orbit_rect` (en
+    coordenadas de este widget); mientras no haya rectángulo, arman la esfera.
     No recibe clicks: se pone detrás del contenido y lee el mouse por su cuenta.
     `burst()` los dispersa y los pinta de colores un rato (al lanzar un juego).
     """
 
     MOUSE_RADIUS = 90
+    ORBIT_LANES = 4  # carriles alrededor de la tarjeta, de adentro hacia afuera
     PALETTE = ("accent", "accent2", "text_muted")
 
     def __init__(
@@ -493,6 +533,18 @@ class DotField(QWidget):
         self._t = 0.0
         self._party = 0.0
         self._mouse_s = [0.0, 0.0]  # mouse suavizado (-1..1), inclina la forma
+        self.orbit_rect: Callable[[], QRectF | None] = lambda: None
+        self.orbit_radius = 22.0
+        # Por punto: dónde arranca en la vuelta (0..1), carril y fase del vaivén
+        per_lane = math.ceil(count / self.ORBIT_LANES)
+        self._orbit = [
+            (
+                (i // self.ORBIT_LANES + rnd.uniform(-0.35, 0.35)) / per_lane,
+                i % self.ORBIT_LANES,
+                rnd.uniform(0, math.tau),
+            )
+            for i in range(count)
+        ]
         self._buckets: dict[tuple[int, int], list[QPointF]] = {}
         self._anim = ActiveTimer(self, self._tick)
 
@@ -501,10 +553,7 @@ class DotField(QWidget):
             built = text_points("cl/", self._n, gray_from=2)
             if built:
                 return built
-        points = sphere_points(self._n)
-        if shape == "oval":  # la esfera aplastada: un disco que gira, visto de costado
-            points = [(x * 1.7, y * 0.28, z * 1.7) for x, y, z in points]
-        return points, [1 if i % 6 == 0 else 0 for i in range(self._n)]
+        return sphere_points(self._n), [1 if i % 6 == 0 else 0 for i in range(self._n)]
 
     def morph(
         self, shape: str, center: tuple[float, float], scale: float, alpha: float
@@ -542,6 +591,23 @@ class DotField(QWidget):
         if self.step() or moving:
             self.update()
 
+    def _orbit_target(
+        self, i: int, rect: QRectF, cx: float, cy: float, size: float
+    ) -> tuple[float, float, float]:
+        """Dónde va el punto `i` dando vueltas a `rect`, en las unidades de la forma.
+        Los carriles de adentro van más rápido y más brillantes; todos respiran un poco."""
+        start, lane, phase = self._orbit[i]
+        gap = 5 + lane * 5 + math.sin(self._t * 0.0015 + phase) * 1.6
+        ring = rect.adjusted(-gap, -gap, gap, gap)
+        radius = self.orbit_radius + gap
+        perimeter = 2 * (ring.width() + ring.height())
+        px, py = rounded_rect_point(
+            ring, radius, start * perimeter + self._t * (0.05 - lane * 0.009)
+        )
+        z = (0.45, 0.0, 0.0, -0.55)[lane]
+        per = 3.2 / (3.2 - z)
+        return (px - cx) / (size * per), -(py - cy) / (size * per), z
+
     def step(self) -> bool:
         """Avanza un cuadro: los puntos van hacia la forma y el mouse los empuja.
         Devuelve si algo se movió (si no, no hace falta repintar)."""
@@ -559,8 +625,11 @@ class DotField(QWidget):
         self._mouse_s[1] += (ny - self._mouse_s[1]) * 0.05
 
         spin = self.shape != "logo"
+        rect = self.orbit_rect() if self.shape == "orbit" else None
+        if rect is not None and rect.isEmpty():
+            rect = None
         ay = (self._t * 0.00012 if spin else 0.0) + self._mouse_s[0] * 0.35
-        tilt = {"logo": 0.0, "oval": 0.22}.get(self.shape, 0.3)
+        tilt = 0.0 if self.shape == "logo" else 0.3
         ax = tilt + self._mouse_s[1] * 0.18
         sa, ca, sb, cb = math.sin(ay), math.cos(ay), math.sin(ax), math.cos(ax)
 
@@ -572,13 +641,17 @@ class DotField(QWidget):
         flick = int(self._t / 140)
         moved = 0.0
         for i in range(self._n):
-            tx, ty, tz = self._target[i]
-            x1 = tx * ca + tz * sa
-            z1 = -tx * sa + tz * ca
-            y2 = ty * cb - z1 * sb
-            z2 = ty * sb + z1 * cb
+            if rect is not None:
+                x1, y2, z2 = self._orbit_target(i, rect, cx, cy, size)
+            else:
+                tx, ty, tz = self._target[i]
+                x1 = tx * ca + tz * sa
+                z1 = -tx * sa + tz * ca
+                y2 = ty * cb - z1 * sb
+                z2 = ty * sb + z1 * cb
             pos = self._pos[i]
-            k = self._ease[i]
+            # En órbita siguen más de cerca, si no se comen las esquinas de la tarjeta
+            k = self._ease[i] * (3 if rect is not None else 1)
             moved += abs(x1 - pos[0]) + abs(y2 - pos[1])
             pos[0] += (x1 - pos[0]) * k
             pos[1] += (y2 - pos[1]) * k

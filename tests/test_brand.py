@@ -1,5 +1,5 @@
 import pytest
-from PySide6.QtCore import QEvent, QPointF
+from PySide6.QtCore import QEvent, QPoint, QPointF
 from PySide6.QtGui import QColor, QEnterEvent
 from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
@@ -228,3 +228,44 @@ def test_logo_object_names(app):
 
 def test_logo_default_name(app):
     assert brand.logo().findChild(QLabel, "brandName").text() == " launcher"
+
+
+@pytest.mark.parametrize("s", [0, 50, 137.5, 300, 1000])
+def test_rounded_rect_point_stays_on_border(s):
+    rect = brand.QRectF(10, 20, 200, 100)
+    x, y = brand.rounded_rect_point(rect, 20, s)
+    assert rect.adjusted(-0.01, -0.01, 0.01, 0.01).contains(brand.QPointF(x, y))
+    inner = rect.adjusted(1, 1, -1, -1)
+    assert not inner.contains(brand.QPointF(x, y))
+
+
+def test_rounded_rect_point_wraps_around():
+    rect = brand.QRectF(0, 0, 100, 40)
+    perimeter = 2 * (60 + 0) + 4 * (3.14159265 * 20 / 2)  # radio = mitad del alto
+    a = brand.rounded_rect_point(rect, 30, 12)
+    b = brand.rounded_rect_point(rect, 30, 12 + perimeter)
+    assert a == pytest.approx(b, abs=1e-3)
+
+
+def test_dotfield_orbit_goes_around_rect(app, monkeypatch):
+    far = type("FarCursor", (), {"pos": staticmethod(lambda: QPoint(-9999, -9999))})
+    monkeypatch.setattr(brand, "QCursor", far)  # que el mouse no empuje los puntos
+    f = brand.DotField(shape="orbit", count=80)
+    f.resize(400, 300)
+    card = brand.QRectF(40, 40, 320, 120)
+    f.orbit_rect = lambda: card
+    for _ in range(200):
+        f.step()
+    points = [p for pts in f._buckets.values() for p in pts]
+    assert points
+    for p in points:
+        assert not card.adjusted(2, 2, -2, -2).contains(p)
+        assert card.adjusted(-30, -30, 30, 30).contains(p)
+
+
+def test_dotfield_orbit_without_rect_uses_sphere(app):
+    f = brand.DotField(shape="orbit", count=60)
+    assert f._target == brand.sphere_points(60)
+    f.resize(400, 300)
+    f.step()
+    assert f._buckets
