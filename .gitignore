@@ -20,3 +20,8 @@ documentacion/PENDINGS.md
 *.spec
 *.json
 *.log
+!data/themes/*.json
+
+# Fuentes de Fontshare (licencia FFL: se pueden empaquetar en la app, no publicar en un repo)
+data/themes/fonts/CabinetGrotesk-*
+data/themes/fonts/GeneralSans-*

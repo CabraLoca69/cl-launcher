@@ -1,0 +1,599 @@
+/* ============================================================
+   cl/ launcher — plantilla de estilos (la comparten todos los temas)
+
+   Los colores salen de la paleta del tema (data/themes/<tema>.json):
+     @nombre      → color de la paleta
+     @nombre/NN   → ese color con NN % de opacidad (0-100)
+   Lo procesa interface_files/themes.py.
+
+   Lenguaje de la marca (MARCA.md): lo comercial (botones, tarjetas) es redondeado;
+   lo técnico (nav, consola, etiquetas, menús) es recto y con borde punteado.
+   El fondo (grano, resplandores, brillo que sigue al mouse) lo pinta
+   interface_files/brand.py: por eso casi todos los widgets son transparentes.
+   Qt no entiende `letter-spacing` ni mayúsculas en QSS: eso va en brand.tracked().
+   ============================================================ */
+
+/* ── Reset base ──────────────────────────────────────────────── */
+* {
+    font-family: "General Sans", "Segoe UI", "Inter", sans-serif;
+    font-size: 13px;
+    color: @text;
+    outline: none;
+    border: none;
+}
+
+QWidget {
+    background-color: transparent;
+}
+
+QMainWindow {
+    background-color: @bg;
+}
+
+QDialog {
+    background-color: @surface_alt;
+}
+
+/* ── Logo cl/ launcher ───────────────────────────────────────── */
+QLabel#brandMark, QLabel#brandSlash, QLabel#brandName {
+    font-family: "Cabinet Grotesk", "General Sans", sans-serif;
+    font-size: 21px;
+    font-weight: 800;
+}
+
+QLabel#brandMark { color: @accent; }
+QLabel#brandSlash { color: @text_muted; font-weight: 500; }
+QLabel#brandName { color: @text; }
+
+/* ── Etiquetas técnicas (01 · FAVORITOS) ─────────────────────── */
+QLabel#eyebrow, QLabel#eyebrowNum, QLabel#statLabel {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10px;
+    color: @text_muted;
+}
+
+QLabel#eyebrowNum { color: @accent; }
+
+/* ── Header ──────────────────────────────────────────────────── */
+QWidget#header {
+    border-bottom: 1px dashed @text/16;
+    min-height: 58px;
+}
+
+QLabel#accountLabel {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    color: @text_muted;
+    padding: 6px 12px;
+    border: 1px dashed @text/16;
+}
+
+/* ── Botones ─────────────────────────────────────────────────── */
+/* Fantasma (por defecto): píldora con borde suave */
+QPushButton {
+    background-color: transparent;
+    color: @text;
+    border: 1px solid @text/14;
+    border-radius: 15px;
+    padding: 6px 16px;
+    min-height: 16px;
+    font-weight: 500;
+}
+
+QPushButton:hover {
+    background-color: @text/5;
+    border-color: @text/30;
+}
+
+QPushButton:pressed {
+    background-color: @text/10;
+}
+
+QPushButton:disabled {
+    color: @text_faint;
+    border-color: @text/8;
+}
+
+/* Principal: lima lleno, texto oscuro (el resplandor lo pone brand.GlowButton) */
+QPushButton#btnPrimary, QPushButton#btnPlay, QPushButton#btnSuccess {
+    background-color: @accent;
+    color: @bg;
+    border: 1px solid @accent;
+    font-weight: 600;
+}
+
+QPushButton#btnPrimary:hover, QPushButton#btnPlay:hover, QPushButton#btnSuccess:hover {
+    background-color: @accent;
+    border-color: @text/60;
+}
+
+QPushButton#btnPrimary:pressed, QPushButton#btnPlay:pressed, QPushButton#btnSuccess:pressed {
+    background-color: @accent/80;
+}
+
+QPushButton#btnPlay {
+    font-size: 15px;
+    border-radius: 22px;
+    padding: 0 34px;
+}
+
+QPushButton#btnDanger {
+    color: @danger;
+    border-color: @danger/35;
+}
+
+QPushButton#btnDanger:hover {
+    background-color: @danger/10;
+    border-color: @danger/70;
+}
+
+/* Botones ícono (notas, favorito, ajustes): círculos fantasma */
+QPushButton#btnIconAction {
+    color: @text_muted;
+    border-radius: 21px;
+    padding: 0;
+    min-width: 42px;
+    max-width: 42px;
+    min-height: 42px;
+    max-height: 42px;
+    font-size: 16px;
+}
+
+QPushButton#btnIconAction:hover {
+    color: @text;
+}
+
+QPushButton#btnIconAction[active="true"] {
+    color: @accent;
+    border-color: @accent/45;
+    background-color: @accent/8;
+}
+
+QPushButton#btnPlaySmall {
+    color: @accent;
+    border-color: @accent/30;
+    border-radius: 14px;
+    padding: 0;
+    min-width: 28px;
+    max-width: 28px;
+    min-height: 28px;
+    max-height: 28px;
+    font-size: 11px;
+}
+
+QPushButton#btnPlaySmall:hover {
+    background-color: @accent;
+    color: @bg;
+    border-color: @accent;
+}
+
+/* ── Pestañas de plataformas: nav técnica ────────────────────── */
+QTabWidget::pane {
+    border: none;
+}
+
+QTabWidget::tab-bar {
+    left: 20px;
+}
+
+QTabBar {
+    font-family: "JetBrains Mono", monospace;
+}
+
+QTabBar::tab {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    color: @text_muted;
+    padding: 12px 16px 10px 16px;
+    margin-right: 4px;
+    border-bottom: 2px solid transparent;
+}
+
+QTabBar::tab:selected {
+    color: @text;
+    border-bottom: 2px solid @accent;
+}
+
+QTabBar::tab:hover:!selected {
+    color: @text_soft;
+    border-bottom: 2px solid @text/14;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────────── */
+QWidget#sidebar {
+    background-color: @bg/55;
+    border-right: 1px dashed @text/12;
+    border-top: 1px dashed @text/12;
+}
+
+/* ── Campos de texto ─────────────────────────────────────────── */
+QLineEdit, QPlainTextEdit {
+    background-color: @surface/80;
+    color: @text;
+    border: 1px solid @text/10;
+    border-radius: 12px;
+    padding: 9px 12px;
+    selection-background-color: @accent;
+    selection-color: @bg;
+}
+
+QLineEdit:hover, QPlainTextEdit:hover {
+    border-color: @text/22;
+}
+
+QLineEdit:focus, QPlainTextEdit:focus {
+    border-color: @accent/70;
+}
+
+QPlainTextEdit {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+}
+
+/* ── Lista de juegos ─────────────────────────────────────────── */
+QTreeWidget {
+    color: @text_soft;
+    show-decoration-selected: 0;
+}
+
+QTreeWidget::item {
+    padding: 7px 8px;
+    border-radius: 8px;
+    margin: 1px 0;
+}
+
+QTreeWidget::item:hover {
+    background-color: @text/5;
+    color: @text;
+}
+
+QTreeWidget::item:selected {
+    background-color: @accent/10;
+    color: @accent;
+}
+
+QTreeWidget::branch,
+QTreeWidget::branch:selected {
+    background-color: transparent;
+}
+
+/* ── Listas (directorios en Propiedades) ─────────────────────── */
+QListWidget {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    background-color: @bg/60;
+    color: @text_soft;
+    border: 1px dashed @text/16;
+    padding: 4px;
+}
+
+QListWidget::item {
+    padding: 7px 8px;
+}
+
+QListWidget::item:hover {
+    background-color: @text/5;
+}
+
+QListWidget::item:selected {
+    background-color: @accent/10;
+    color: @accent;
+}
+
+/* ── Panel de un juego ───────────────────────────────────────── */
+QLabel#gameTitle {
+    font-family: "Cabinet Grotesk", "General Sans", sans-serif;
+    font-size: 44px;
+    font-weight: 800;
+    color: @text;
+}
+
+QLabel#statValue {
+    font-family: "Cabinet Grotesk", "General Sans", sans-serif;
+    font-size: 26px;
+    font-weight: 700;
+    color: @text;
+}
+
+QLabel#statValueLive {
+    font-family: "Cabinet Grotesk", "General Sans", sans-serif;
+    font-size: 26px;
+    font-weight: 700;
+    color: @accent;
+}
+
+QFrame#statDivider {
+    border-left: 1px dashed @text/16;
+    min-width: 1px;
+    max-width: 1px;
+}
+
+/* ── Sesiones: como un log de consola ────────────────────────── */
+QWidget#sessionRow {
+    border-bottom: 1px dashed @text/10;
+}
+
+QWidget#sessionRow:hover {
+    background-color: @text/3;
+}
+
+QLabel#sessionDate, QLabel#sessionBar, QLabel#sessionBarOff, QLabel#sessionDuration, QLabel#sessionPrompt {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+}
+
+QLabel#sessionPrompt { color: @text_dim; }
+QLabel#sessionDate { color: @text_muted; }
+QLabel#sessionBar { color: @accent/75; font-size: 10px; }
+QLabel#sessionBarOff { color: @text/10; font-size: 10px; }
+QLabel#sessionDuration { color: @text; }
+
+/* ── Barra de juegos en curso (abajo) ────────────────────────── */
+QWidget#sessionsBar {
+    border-top: 1px dashed @text/16;
+    background-color: @surface/70;
+}
+
+QLabel#sessionBarTag, QLabel#sessionBarTime {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+}
+
+QLabel#sessionBarTag { color: @accent; }
+QLabel#sessionBarTime { color: @text_muted; }
+
+QLabel#sessionBarName {
+    font-family: "Cabinet Grotesk", "General Sans", sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: @text;
+}
+
+/* ── Inicio de una plataforma (favoritos) y estado vacío ─────── */
+QLabel#heroTitle {
+    font-family: "Cabinet Grotesk", "General Sans", sans-serif;
+    font-size: 48px;
+    font-weight: 800;
+    color: @text;
+}
+
+QLabel#heroStar {
+    font-family: "Cabinet Grotesk", "General Sans", sans-serif;
+    font-size: 48px;
+    font-weight: 800;
+    color: @accent;
+}
+
+QLabel#heroSub {
+    color: @text_muted;
+    font-size: 14px;
+}
+
+QWidget#favoriteRow {
+    background-color: @surface/75;
+    border: 1px solid @text/8;
+    border-radius: 14px;
+}
+
+QWidget#favoriteRow:hover {
+    border-color: @accent/40;
+    background-color: @surface;
+}
+
+QLabel#favoriteGameName {
+    color: @text;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+QLabel#favoriteGameHours {
+    font-family: "JetBrains Mono", monospace;
+    color: @text_muted;
+    font-size: 11px;
+}
+
+QLabel#emptyHint {
+    font-family: "JetBrains Mono", monospace;
+    color: @text_dim;
+    font-size: 11px;
+}
+
+/* ── Scroll bars ─────────────────────────────────────────────── */
+QScrollBar:vertical {
+    background-color: transparent;
+    width: 6px;
+    margin: 0;
+}
+
+QScrollBar::handle:vertical {
+    background-color: @text/12;
+    border-radius: 3px;
+    min-height: 24px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background-color: @accent/50;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+    height: 0;
+    background: none;
+}
+
+QScrollBar:horizontal {
+    background-color: transparent;
+    height: 6px;
+    margin: 0;
+}
+
+QScrollBar::handle:horizontal {
+    background-color: @text/12;
+    border-radius: 3px;
+    min-width: 24px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background-color: @accent/50;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal,
+QScrollBar::add-page:horizontal,
+QScrollBar::sub-page:horizontal {
+    width: 0;
+    background: none;
+}
+
+/* ── Diálogos ────────────────────────────────────────────────── */
+QDialog#cloudSettingsWindow, QDialog#basePopup {
+    border: 1px solid @text/14;
+}
+
+QLabel#dialogTitle, QLabel#confirmDialogTitle {
+    font-family: "Cabinet Grotesk", "General Sans", sans-serif;
+    font-size: 24px;
+    font-weight: 800;
+    color: @text;
+}
+
+QLabel#confirmDialogMessage {
+    color: @text_soft;
+    font-size: 13px;
+}
+
+QLabel#cloudAccountLabel {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 12px;
+    color: @text_soft;
+    padding: 10px 12px;
+    border: 1px dashed @text/16;
+}
+
+QCheckBox {
+    spacing: 10px;
+    color: @text_soft;
+}
+
+QCheckBox:hover {
+    color: @text;
+}
+
+QCheckBox::indicator {
+    width: 16px;
+    height: 16px;
+    border: 1px solid @text/30;
+    border-radius: 5px;
+    background-color: transparent;
+}
+
+QCheckBox::indicator:hover {
+    border-color: @accent/70;
+}
+
+QCheckBox::indicator:checked {
+    background-color: @accent;
+    border-color: @accent;
+}
+
+QComboBox {
+    background-color: @surface;
+    color: @text;
+    border: 1px solid @text/14;
+    border-radius: 12px;
+    padding: 7px 12px;
+}
+
+QComboBox:hover {
+    border-color: @text/30;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 24px;
+}
+
+QComboBox QAbstractItemView {
+    background-color: @surface;
+    color: @text;
+    border: 1px solid @text/14;
+    padding: 4px;
+    selection-background-color: @accent/12;
+    selection-color: @accent;
+}
+
+QTabWidget#propertiesTabs QTabBar::tab {
+    padding: 8px 14px;
+}
+
+/* ── Menú contextual: técnico, recto y punteado ──────────────── */
+QDialog#customPopupMenu {
+    background-color: @surface_alt;
+    border: 1px dashed @text/22;
+    padding: 2px;
+}
+
+QDialog#customPopupMenu QPushButton {
+    background-color: transparent;
+    color: @text_soft;
+    border: none;
+    border-radius: 0;
+    padding: 8px 16px;
+    text-align: left;
+    font-size: 13px;
+}
+
+QDialog#customPopupMenu QPushButton:hover {
+    background-color: @accent/8;
+    color: @accent;
+}
+
+QDialog#customPopupMenu QPushButton#btnSuccess {
+    color: @accent;
+    font-weight: 600;
+}
+
+QDialog#customPopupMenu QPushButton#btnSuccess:hover {
+    background-color: @accent/10;
+}
+
+QDialog#customPopupMenu QPushButton#btnDanger {
+    color: @danger;
+}
+
+QDialog#customPopupMenu QPushButton#btnDanger:hover {
+    background-color: @danger/10;
+}
+
+QDialog#customPopupMenu QPushButton#btnWarning {
+    color: @warning;
+}
+
+/* Menús nativos de Qt (por ejemplo, click derecho en un campo de texto) */
+QMenu {
+    background-color: @surface_alt;
+    border: 1px dashed @text/22;
+    padding: 4px;
+}
+
+QMenu::item {
+    padding: 6px 18px;
+    color: @text_soft;
+}
+
+QMenu::item:selected {
+    background-color: @accent/8;
+    color: @accent;
+}
+
+/* ── Tooltip ─────────────────────────────────────────────────── */
+QToolTip {
+    font-family: "JetBrains Mono", monospace;
+    background-color: @surface_alt;
+    color: @text;
+    border: 1px dashed @text/22;
+    padding: 4px 8px;
+    font-size: 11px;
+}

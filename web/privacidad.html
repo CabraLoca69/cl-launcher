@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Política de privacidad · cl/ launcher</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800&display=swap">
+<link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="grain"></div>
+<header class="nav">
+  <a class="logo" href="/"><span class="cl">cl</span><span class="sl">/</span> launcher</a>
+  <nav class="nav-links">
+    <a href="privacidad.html" aria-current="page">Privacidad</a>
+    <a href="terminos.html">Términos</a>
+  </nav>
+</header>
+
+<main class="legal">
+<span class="eyebrow"><b>$</b> cat privacidad · <a href="#en">english</a></span>
+<h1>Política de privacidad</h1>
+<p class="meta">Última actualización: 29 de noviembre de 2026</p>
+
+<p>cl/ launcher es un programa de escritorio para Windows y Linux que registra cuánto tiempo jugás a cada juego. Funciona entero en tu PC. La única conexión que hace a internet es la sincronización con Google Drive, que es opcional y está apagada hasta que la activás en <b>Ajustes</b>. Esta política explica qué datos usa, para qué y cómo borrarlos.</p>
+
+<h2>1. Qué datos de tu cuenta de Google usa</h2>
+<p>Cuando conectás tu cuenta, el launcher abre el navegador para que inicies sesión con Google y pide solo estos permisos:</p>
+<table>
+<thead><tr><th>Permiso</th><th>Para qué se usa</th></tr></thead>
+<tbody>
+<tr><td><code>drive.file</code><br>solo los archivos que creó la app</td><td>Crear la carpeta <code>GameLauncherData</code> en tu Drive, y leer y escribir adentro un solo archivo, <code>playtime_backup.json</code>. El launcher <b>no puede ver, leer ni modificar el resto de tu Drive</b>.</td></tr>
+<tr><td><code>userinfo.email</code></td><td>Leer el mail de la cuenta, para mostrarte en la app con qué cuenta estás conectado.</td></tr>
+<tr><td><code>openid</code></td><td>Iniciar sesión con Google.</td></tr>
+</tbody>
+</table>
+<p>No pedimos ni usamos tu nombre, tu foto, tus contactos ni ningún otro dato de tu cuenta.</p>
+
+<h2>2. Qué se guarda en tu Google Drive</h2>
+<p>El archivo <code>playtime_backup.json</code> tiene solo tu historial de sesiones de juego. Por cada sesión guarda:</p>
+<ul>
+<li>el nombre del juego y de la plataforma (por ejemplo, «Steam»);</li>
+<li>cuándo empezó, cuándo terminó y cuánto duró;</li>
+<li>un identificador generado al azar para cada PC, que sirve para sumar las horas de varias computadoras sin pisarlas. No contiene tu nombre, tu usuario ni datos de tu equipo.</li>
+</ul>
+<p><b>No se suben</b> las rutas de los ejecutables, las notas de los juegos, los ajustes ni ningún otro archivo de tu PC.</p>
+
+<h2>3. Qué se guarda en tu PC</h2>
+<ul>
+<li>Tus juegos, plataformas, notas, ajustes y el historial de sesiones, en una base de datos dentro de la carpeta del launcher.</li>
+<li>El mail de la cuenta conectada, en esa misma base de datos.</li>
+<li>La credencial de acceso que entrega Google, en <code>data/cloud_files/token.json</code>, dentro de la carpeta del launcher. Con ella la app sincroniza sin pedirte que inicies sesión cada vez.</li>
+</ul>
+
+<h2>4. Con quién se comparten los datos</h2>
+<p>Con nadie. Los datos van directo de tu PC a <b>tu</b> Google Drive. El launcher no tiene servidores propios, no manda estadísticas de uso, no muestra publicidad y no vende ni cede datos. Nosotros no podemos ver tu historial ni tu Drive.</p>
+<p>El uso y la transferencia de la información que recibimos de las API de Google cumplen con la <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de Datos del Usuario de los Servicios de API de Google</a>, incluidos los requisitos de Uso Limitado.</p>
+
+<h2>5. Este sitio</h2>
+<p>Este sitio no usa cookies ni herramientas de seguimiento. Lo aloja Cloudflare, y las tipografías se cargan desde Fontshare y Google Fonts, así que esos servicios pueden recibir tu dirección IP al abrir la página.</p>
+
+<h2>6. Cómo borrar tus datos</h2>
+<ul>
+<li><b>Quitar el acceso a tu cuenta:</b> entrá a <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>, quitale el acceso a cl/ launcher y después borrá <code>data/cloud_files/token.json</code>.</li>
+<li><b>Borrar la copia en la nube:</b> borrá la carpeta <code>GameLauncherData</code> de tu Google Drive.</li>
+<li><b>Borrar los datos locales:</b> borrá la carpeta <code>data/</code> del launcher.</li>
+</ul>
+<p>Como no guardamos tus datos en ningún servidor nuestro, no hace falta pedirnos nada: todo lo controlás vos. Igual podés escribirnos si tenés dudas.</p>
+
+<h2>7. Tus derechos</h2>
+<p>Según la Ley 25.326 de Protección de los Datos Personales, el titular de los datos tiene la facultad de ejercer el derecho de acceso a ellos en forma gratuita a intervalos no inferiores a seis meses. La Agencia de Acceso a la Información Pública, órgano de control de la ley, tiene la atribución de atender las denuncias y reclamos que se interpongan con relación al incumplimiento de las normas sobre protección de datos personales.</p>
+
+<h2>8. Cambios en esta política</h2>
+<p>Si cambiamos algo importante, lo vas a ver acá con una nueva fecha de actualización.</p>
+
+<h2>9. Responsable y contacto</h2>
+<p>El responsable es Mandarini Tobias, con domicilio en la provincia de Buenos Aires, Argentina. Por cualquier consulta sobre privacidad, escribí a <a href="mailto:tech@cl-soluciones.dev">tech@cl-soluciones.dev</a>. Las reglas de uso están en los <a href="terminos.html">términos del servicio</a>.</p>
+
+<section class="en" id="en" lang="en">
+<span class="eyebrow"><b>$</b> cat privacy</span>
+<h2>Privacy Policy (English)</h2>
+<p class="meta">Last updated: November 29, 2026</p>
+<p>cl/ launcher is a desktop program for Windows and Linux that tracks how long you play each game. It runs entirely on your computer. Its only internet connection is the Google Drive sync, which is optional and stays off until you turn it on in <b>Settings</b>.</p>
+<p><b>Google data it uses.</b> <code>drive.file</code>: to create a <code>GameLauncherData</code> folder in your Drive and read and write a single file inside it, <code>playtime_backup.json</code>. The app cannot see, read or change anything else in your Drive. <code>userinfo.email</code>: to show which account is connected. <code>openid</code>: to sign in with Google. No other account data is requested or used.</p>
+<p><b>What is stored in your Drive.</b> Only your play-session history: game and platform names, start and end times, duration, and a randomly generated computer ID used to merge playtime across computers. Executable paths, notes, settings and other files are never uploaded.</p>
+<p><b>What is stored on your computer.</b> Your games, notes, settings and sessions, your account email, and the Google access token (<code>data/cloud_files/token.json</code>), all inside the launcher's folder.</p>
+<p><b>Sharing.</b> None. Data goes straight from your computer to your own Google Drive. There are no servers, analytics or ads, and we never sell or transfer data. We cannot see your data. The use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<p><b>Deleting your data.</b> Remove access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> and delete <code>data/cloud_files/token.json</code>. Delete the <code>GameLauncherData</code> folder from your Drive. Delete the launcher's <code>data/</code> folder for local data.</p>
+<p><b>Contact.</b> Mandarini Tobias, Buenos Aires, Argentina: <a href="mailto:tech@cl-soluciones.dev">tech@cl-soluciones.dev</a>.</p>
+</section>
+</main>
+
+<footer>
+  <span class="meta">cl/soluciones · Buenos Aires</span>
+  <span class="meta"><a href="/">Inicio</a> · <a href="terminos.html">Términos</a></span>
+</footer>
+</body>
+</html>

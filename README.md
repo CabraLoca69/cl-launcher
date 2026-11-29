@@ -1,6 +1,14 @@
-# Launcher_exp
+# cl/ launcher
 
 Launcher personal para trackear tiempo de juego (o de uso) de cualquier `.exe`/binario, sin depender de plataformas oficiales o de Steam.
+
+![Panel de un juego: horas jugadas, última vez, botón Jugar e historial de sesiones](./documentacion/capturas/juego.jpg)
+
+- **Tus horas, de verdad:** cada vez que lanzás algo desde el launcher (o desde un acceso directo que crea él), se registra la sesión hasta que el proceso se cierra.
+- **Historial por juego:** horas totales, última vez y las últimas sesiones con su duración.
+- **Bibliotecas:** agrupá tus juegos en plataformas (Steam, GOG, emuladores, lo que quieras) apuntando a sus carpetas.
+- **Favoritos** a un click, **varios juegos a la vez** (opcional) y **sincronización con Google Drive** entre PCs.
+- **Temas:** `cl/` (el de la marca) y Cyberpunk, Oscuro, Claro, Nord y Dracula.
 
 ## ¿Por qué un launcher?
 
@@ -17,17 +25,17 @@ Se puede usar de 2 formas:
 1. **Interfaz directa**: doble click al ejecutable y accedés a ella.
 2. **Acceso directo**: creado por el mismo launcher, o manualmente con el argumento `--launch 'nombre_exe'`.
 
-Actualmente el launcher tiene 2 interfaces utilizables:
-
-| Comando | Interfaz |
+| Comando | Qué hace |
 |---|---|
-| *(sin argumentos)* | UI en desarrollo |
-| `--tk` | UI antigua |
+| *(sin argumentos)* | Abre la interfaz |
+| `--launch "juego" --platform "plataforma"` | Lanza el juego sin abrir la interfaz y registra el tiempo (`--platform` es opcional) |
+
+La interfaz vieja (Tk, `--tk`) se eliminó; la última versión que la incluye es el tag `ultima-version-tk`.
 
 ## ¿Cómo funciona?
 
 ### 1. Agregar una plataforma
-Botón **"Agregar plataforma"** → te pide un nombre y un directorio.
+Botón **"+ Plataforma"** → te pide un nombre y un directorio.
 
 Deberías seleccionar la carpeta **raíz** donde están tus programas. Por ejemplo, si quisieras agregar Steam (no es realmente el caso de uso pensado para esto, pero se puede), seleccionarías:
 
@@ -40,38 +48,70 @@ El launcher automáticamente busca y muestra todos los ejecutables encontrados. 
 A partir de ahí, cada vez que entrés vas a tener la plataforma (con el nombre que hayas puesto) y los programas que hayas decidido dejar.
 
 ### 2. Gestionar programas y plataformas
-Click derecho en un espacio vacío → **"Agregar programa"**.
+Botón **"+ Agregar juego"** debajo de la lista (o click derecho en un espacio vacío → **"Agregar juego"**).
 
-Desde el menú también podés:
-- Quitar un programa
-- Reescanear el directorio
-- Agregar más directorios a la misma plataforma (repite el mismo proceso de escaneo)
-- Eliminar la plataforma directamente
+Desde el menú de un juego podés jugarlo, quitarlo, marcarlo como favorito, crear accesos directos o cambiar su ejecutable. Con el juego seleccionado, **Enter** lo lanza y **Supr** lo quita (pide confirmación).
+
+Con click derecho sobre la pestaña de la plataforma:
+- **Propiedades**: lista de directorios (agregar, quitar, abrir en el explorador) y renombrar la plataforma
+- **Recargar**: reescanea sus directorios
+- **Eliminar plataforma**
+
+En **Ajustes** están la sincronización en la nube, la opción de permitir varios juegos abiertos a la vez y el **tema** de la interfaz (`cl/`, Cyberpunk, Oscuro, Claro, Nord, Dracula). Para crear un tema, copiá un `.json` de `data/themes/` y cambiá los colores (`#RRGGBB`); todos comparten la misma plantilla (`data/themes/base.qss`).
+
+Quitar un programa o una plataforma **no borra las horas jugadas**: dejan de mostrarse, y si volvés a agregarlos (o reescaneás) reaparecen con su historial.
 
 ### 3. Cloud sync
 El launcher sincroniza los datos en la nube para no perderlos:
 
-- Todo se guarda en un **JSON dentro de una carpeta en Google Drive**.
-- Se usa un **ID por máquina** para diferenciar el origen de los datos, así nunca se pisa información entre dispositivos.
+- Todo se guarda en un **JSON dentro de una carpeta en Google Drive**, con la lista de sesiones de juego.
+- Cada sesión tiene un ID único y el **ID de la máquina** donde se jugó, así nunca se pisa información entre dispositivos y sincronizar dos veces no duplica horas.
+- Las sesiones de meses ya cerrados se resumen en una sola fila por juego y por mes.
+- Qué datos se suben y cómo borrarlos: [política de privacidad](https://launcher.cl-soluciones.dev/privacidad.html).
 
 > ⚠️ Actualmente **solo yo puedo usar esta función**: el programa no está publicado, así que hay que habilitar el acceso a la API desde mi propia cuenta de Google. Si activás el cloud sync sin tener las credenciales de Google configuradas, el launcher no se rompe — tira un error al intentar sincronizar y sigue funcionando normalmente, simplemente sin guardar nada en la nube.
 
+## Capturas
+
+| Inicio de una plataforma | Sin plataformas todavía |
+|---|---|
+| ![Favoritos de la plataforma sobre una nube de puntos](./documentacion/capturas/inicio.jpg) | ![Estado vacío con el logo cl/ hecho de puntos](./documentacion/capturas/vacio.jpg) |
+
+Los mismos paneles con otros temas:
+
+| Cyberpunk | Nord | Claro |
+|---|---|---|
+| ![Tema Cyberpunk](./documentacion/capturas/tema_cyberpunk.jpg) | ![Tema Nord](./documentacion/capturas/tema_nord.jpg) | ![Tema Claro](./documentacion/capturas/tema_claro.jpg) |
+
+<p align="center"><img src="./documentacion/capturas/ajustes.png" alt="Ajustes: nube, juegos y apariencia" width="440"></p>
+
+> Las capturas usan juegos inventados.
+
 ## Instalación / Ejecución
 
-Por el momento la forma de instalar y ejecutar es clonar el repo y ejecutar launcher69.py directamente, la interfaz puede tener errores.
+Por el momento la forma de instalar y ejecutar es clonar el repo y ejecutar cl_launcher.py directamente, la interfaz puede tener errores.
 De todas formas deberias tomarte el trabajo de instalar las ['dependencias'](./requirements.txt) necesarias para que esto funcione.
-Lanzarlo desde la terminal (en linux) python launcher60.py --tk, abrira la interfaz antigua, es menos probable encontrar errores ahi.
 
-Se puede empaquetar el script ejecutando build.py, el solo decide si .exe o binario segun so. Deberias mantener la arquitectura:
-launcher69
-_internals
-/data
-    /icons
-        iconos.ico/.png
-    /themes
-        algun_tema.qss
+**Fuentes de la marca:** el tema `cl/` usa Cabinet Grotesk, General Sans y JetBrains Mono, que se cargan desde `data/themes/fonts/`. JetBrains Mono viene en el repo; Cabinet Grotesk y General Sans (licencia FFL de [Fontshare](https://www.fontshare.com)) se pueden empaquetar en la app pero no publicar en un repo, así que hay que bajarlas aparte y dejar los `.ttf` (`CabinetGrotesk-Medium/Bold/Extrabold`, `GeneralSans-Regular/Medium/Semibold`) en esa carpeta. Sin ellas la app usa las fuentes del sistema.
 
-de otra forma no va a abrirse nada o se abrira roto.
+Se puede empaquetar ejecutando `build.py` (antes: `pip install -r requirements-dev.txt`, que trae PyInstaller) (decide solo si genera `.exe` o binario según el SO). El resultado queda en `dist/cl-launcher/`, ya con la estructura que necesita:
+
+```
+cl-launcher(.exe)
+_internal/
+data/
+    icons/      íconos del launcher
+    themes/     base.qss + un .json por tema
+```
+
+En Linux, `build.py` usa `data/icons/icon.png`, que la app genera la primera vez que corre desde el código.
+
+### Actualizar una instalación existente
+1. Cerrá el launcher.
+2. Reemplazá `cl-launcher(.exe)`, `_internal/`, `data/icons/` y `data/themes/` por los de `dist/cl-launcher/`.
+3. **No borres** `data/databases/` ni `data/cloud_files/`: ahí están tus horas, tu cuenta y el id de la PC.
+
+Al abrirla, la DB vieja (`config.db` + `notas.db`) se migra sola a `launcher.db`. Los archivos viejos quedan como respaldo. Los temas viejos (`theme_*.qss`) se pueden borrar.
 
 ---
 

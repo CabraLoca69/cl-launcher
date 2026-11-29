@@ -1,54 +1,15 @@
-import time
+import logging
+
 from PySide6.QtCore import QObject, Signal
 
-#--------- imports internos -------
-from data_access.datafiles import db
-
+# --------- imports internos -------
+from data_access.datafiles import store
 from helpers.db_qwatcher import RunningGameWatcher
-from helpers.safe_threading import safe_thread
 
-# --- interfaz común ---
-class GameEventBus:
-    def register_ui(self, platform, ui_instance):
-        raise NotImplementedError
+logger = logging.getLogger(__name__)
 
-    def notify_game_started(self, platform_name, game_name): 
-        raise NotImplementedError 
 
-    def notify_game_closed(self, platform_name, game_name):
-        raise NotImplementedError
-    
-#Tk
-class TkEventBus(GameEventBus):
-    def __init__(self):
-        self.ui_registry = {}
-        self.update_thread_running = False
-
-    def register_ui(self, platform, ui_instance):
-        self.ui_registry[platform] = ui_instance
-        if not self.update_thread_running:
-            self.update_thread_running = True
-            safe_thread(self._watcher)
-
-    def notify_game_closed(self, platform_name, game_name):
-        # flag en db, la lee tk y actualiza 
-        db.set(f"global.update_ui.{platform_name}", game_name)
-
-    def _watcher(self):
-        while True:
-            time.sleep(2)
-            for platform_name, ui in list(self.ui_registry.items()):
-                game_name = db.get(f"global.update_ui.{platform_name}")
-                if not game_name:
-                    continue
-                db.delete(f"global.update_ui.{platform_name}")
-                try:
-                    ui.update_on_close(game_name, platform_name)
-                except Exception as e:
-                    logging.error(f"Error updating UI for {platform_name}: {e}")
-
-#Qt
-class QtEventBus(QObject, GameEventBus):
+class QtEventBus(QObject):
     game_closed = Signal(str, str)
     game_started = Signal(str, str)
 
@@ -56,12 +17,15 @@ class QtEventBus(QObject, GameEventBus):
         super().__init__()
         self.ui_registry = {}
         self.game_closed.connect(self._on_game_closed)
-        self._watchers = {}
+        self.game_started.connect(lambda p, g: self._running.add((p, g)))
+        # juegos de otro proceso que se están vigilando, hasta que cierran
+        self._watchers: dict[tuple[str, str], RunningGameWatcher] = {}
+        # juegos que la UI ya sabe que corren (lanzados acá o vigilados)
+        self._running: set[tuple[str, str]] = set()
 
     def register_ui(self, platform, ui_instance):
         self.ui_registry[platform] = ui_instance
-        self._check_pending(platform) 
-        self._check_running(platform, ui_instance) 
+        self._watch_running(platform, ui_instance)
 
     def notify_game_closed(self, platform_name, game_name):
         self.game_closed.emit(platform_name, game_name)
@@ -69,40 +33,49 @@ class QtEventBus(QObject, GameEventBus):
     def notify_game_started(self, platform_name, game_name):
         self.game_started.emit(platform_name, game_name)
 
-    def _check_pending(self, platform_name):
-        game_name = db.get(f"global.update_ui.{platform_name}")
-        if game_name:
-            db.delete(f"global.update_ui.{platform_name}")
-            self.notify_game_closed(platform_name, game_name)
+    def watch_external(self):
+        """Busca juegos lanzados desde otro proceso (accesos directos con --launch).
 
-    def _check_running(self, platform_name, ui_instance):
-        game_list = db.get_children(f"{platform_name}.game_list")
-        for game_name in game_list:
-            if db.get(f"global.actual_running.{game_name}") is not None:
-                if hasattr(ui_instance, "mark_game_running"):
-                    ui_instance.mark_game_running(game_name)
-                self.notify_game_started(platform_name, game_name)
-                watcher = RunningGameWatcher(platform_name, game_name)
-                watcher.game_closed_detected.connect(
-                    lambda p, g: self._on_game_closed(p, g)
-                )
-                self._watchers.setdefault(platform_name, []).append(watcher)
+        La UI la llama periódicamente con un timer.
+        """
+        for platform_name, ui in list(self.ui_registry.items()):
+            self._watch_running(platform_name, ui)
+
+    def _watch_running(self, platform_name, ui_instance):
+        """Empieza a vigilar los juegos de la plataforma que corren y la UI no conocía."""
+        for session in store.open_sessions():
+            key = (platform_name, session.game)
+            if session.platform != platform_name or key in self._running:
+                continue
+            self._running.add(key)
+            if hasattr(ui_instance, "mark_game_running"):
+                ui_instance.mark_game_running(session.game)
+            self.notify_game_started(platform_name, session.game)
+            watcher = RunningGameWatcher(platform_name, session.game)
+            watcher.game_closed_detected.connect(self.notify_game_closed)
+            self._watchers[key] = watcher
 
     def _on_game_closed(self, platform_name, game_name):
+        self._running.discard((platform_name, game_name))
+        watcher = self._watchers.pop((platform_name, game_name), None)
+        if watcher:
+            watcher.deleteLater()
         ui = self.ui_registry.get(platform_name)
         if ui:
             try:
                 ui.update_on_close(game_name, platform_name)
-            except Exception as e:
-                logging.error(f"Error updating UI for {platform_name}: {e}")
+            except Exception:
+                logger.exception("Error actualizando la UI de %s", platform_name)
 
-#Sin ui, --launch en main
-class NullEventBus(GameEventBus):
+
+class NullEventBus:
+    """Sin UI (`--launch`): nadie escucha."""
+
     def register_ui(self, platform, ui_instance):
-        pass # nadie lo deberia de llamar, no hace nada
-    
+        pass
+
     def notify_game_started(self, platform_name, game_name):
         pass
 
     def notify_game_closed(self, platform_name, game_name):
-        pass  # nadie escuchando, no hace nada
+        pass
