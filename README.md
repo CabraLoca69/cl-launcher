@@ -69,8 +69,6 @@ El launcher sincroniza los datos en la nube para no perderlos:
 - Las sesiones de meses ya cerrados se resumen en una sola fila por juego y por mes.
 - Qué datos se suben y cómo borrarlos: [política de privacidad](https://launcher.cl-soluciones.dev/privacidad.html).
 
-> ⚠️ Actualmente **solo yo puedo usar esta función**: el programa no está publicado, así que hay que habilitar el acceso a la API desde mi propia cuenta de Google. Si activás el cloud sync sin tener las credenciales de Google configuradas, el launcher no se rompe — tira un error al intentar sincronizar y sigue funcionando normalmente, simplemente sin guardar nada en la nube.
-
 ## Capturas
 
 | Inicio de una plataforma | Sin plataformas todavía |
