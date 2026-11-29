@@ -1,0 +1,107 @@
+/* Sitio de cl/ launcher: misma imagen que cl-soluciones.dev (ver MARCA.md) */
+:root {
+  --bg: #0A0A0B;  --bg-2: #111113;  --surface: #161619;
+  --line: rgba(255,255,255,.08);  --line-2: rgba(255,255,255,.14);  --dash: rgba(255,255,255,.16);
+  --text: #F2F1EC;  --muted: #8B8B92;
+  --accent: #C8FF3D;  --accent-ink: #0A0A0B;  --violet: #7C5CFF;
+  --f-display: 'Cabinet Grotesk', system-ui, sans-serif;
+  --f-body: 'General Sans', system-ui, sans-serif;
+  --f-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --radius: 22px;  --radius-sm: 12px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body {
+  margin: 0; min-height: 100vh;
+  background:
+    radial-gradient(900px circle at 100% 0%, rgba(124,92,255,.16), transparent 60%),
+    radial-gradient(700px circle at 0% 100%, rgba(200,255,61,.07), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+  color: var(--text); font: 400 17px/1.6 var(--f-body);
+  -webkit-font-smoothing: antialiased;
+}
+.grain {
+  position: fixed; inset: 0; pointer-events: none; z-index: 100; opacity: .05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+a { color: var(--accent); text-decoration-color: rgba(200,255,61,.35); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--accent); }
+
+/* Encabezado: técnico, recto y punteado */
+.nav {
+  max-width: 1080px; margin: 20px auto 0; padding: 12px 18px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  border: 1px dashed var(--dash);
+}
+.logo { font: 800 22px/1 var(--f-display); letter-spacing: -0.03em; color: var(--text); text-decoration: none; }
+.logo .cl { color: var(--accent); }
+.logo .sl { color: var(--muted); font-weight: 500; }
+.nav-links { display: flex; gap: 20px; }
+.nav-links a, .eyebrow, .meta {
+  font: 500 12px/1.4 var(--f-mono); letter-spacing: .14em; text-transform: uppercase;
+  color: var(--muted); text-decoration: none;
+}
+.nav-links a:hover, .nav-links a[aria-current] { color: var(--text); }
+.eyebrow b { color: var(--accent); font-weight: 500; }
+
+main { max-width: 1080px; margin: 0 auto; padding: 0 18px; }
+footer {
+  max-width: 1080px; margin: 72px auto 32px; padding: 16px 18px;
+  border-top: 1px dashed var(--dash);
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+}
+footer a { color: var(--muted); }
+
+/* Portada */
+.hero { padding: 88px 0 40px; }
+.hero h1 {
+  margin: 18px 0 20px; font: 800 clamp(2.6rem, 7vw, 5.6rem)/.92 var(--f-display); letter-spacing: -0.045em;
+}
+.hero h1 .dim { color: var(--muted); }
+.hero h1 .star { color: var(--accent); display: inline-block; animation: spin 8s linear infinite; }
+.hero p.lead { max-width: 620px; color: #CFCFD6; font-size: 19px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.btn {
+  display: inline-block; padding: 13px 24px; border-radius: 999px;
+  font: 600 15px/1 var(--f-body); text-decoration: none;
+  transition: box-shadow .3s var(--ease), transform .3s var(--ease), border-color .3s var(--ease);
+}
+.btn-primary { background: var(--accent); color: var(--accent-ink); }
+.btn-primary:hover { box-shadow: 0 10px 40px -8px rgba(200,255,61,.55); transform: translateY(-1px); }
+.btn-ghost { border: 1px solid var(--line-2); color: var(--text); }
+.btn-ghost:hover { border-color: var(--muted); }
+
+.shot {
+  margin: 48px 0 0; border-radius: var(--radius); overflow: hidden;
+  border: 1px solid var(--line-2); box-shadow: 0 40px 100px -40px rgba(0,0,0,.9);
+}
+.shot img { display: block; width: 100%; height: auto; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 56px; }
+.card {
+  padding: 24px; border-radius: var(--radius); border: 1px solid var(--line);
+  background: linear-gradient(170deg, #1B1B20, #101013);
+}
+.card h3 { margin: 10px 0 6px; font: 700 22px/1.1 var(--f-display); letter-spacing: -0.02em; }
+.card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+
+/* Páginas legales */
+.legal { max-width: 760px; padding: 64px 0 0; }
+.legal h1 { margin: 14px 0 6px; font: 800 clamp(2.2rem, 5vw, 3.6rem)/.95 var(--f-display); letter-spacing: -0.04em; }
+.legal h2 { margin: 40px 0 8px; font: 700 22px/1.2 var(--f-display); letter-spacing: -0.02em; }
+.legal p, .legal li { color: #CFCFD6; }
+.legal ul { padding-left: 22px; }
+.legal li { margin: 4px 0; }
+.legal b { color: var(--text); font-weight: 600; }
+.legal code { font: 14px var(--f-mono); color: var(--text); background: var(--surface); padding: 1px 6px; border-radius: 6px; }
+.legal table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+.legal th, .legal td { border: 1px dashed var(--dash); padding: 10px 12px; text-align: left; vertical-align: top; }
+.legal th { font: 500 12px var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.legal .en { margin-top: 64px; padding-top: 32px; border-top: 1px dashed var(--dash); }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 560px) { .nav-links { gap: 12px; } .nav-links a { letter-spacing: .08em; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
