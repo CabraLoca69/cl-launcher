@@ -19,19 +19,27 @@ const obs = new IntersectionObserver((entradas) => entradas.forEach((e) => {
 }), { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
 document.querySelectorAll('.reveal').forEach((el) => (quieto ? el.classList.add('in') : obs.observe(el)));
 
-/* Letras que se mezclan al pasar el mouse */
+/* Letras que se mezclan al pasar el mouse.
+   Ritmo en milisegundos (más grande = más lento): igual que en cl-soluciones.dev */
 const SIGNOS = '!<>-_\\/[]{}=+*^?#01';
+const MEZCLA = { cambio: 70, inicio: 120, porLetra: 75 };
 document.querySelectorAll('[data-scramble]').forEach((el) => {
   const texto = el.textContent;
-  let corriendo = false;
+  let raf = 0;
   (el.closest('a') || el).addEventListener('pointerenter', () => {
-    if (quieto || corriendo) return;
-    corriendo = true;
-    let paso = 0;
-    const tick = () => {
-      el.textContent = [...texto].map((c, i) => (i < paso / 2 || c === ' ' ? c : SIGNOS[(Math.random() * SIGNOS.length) | 0])).join('');
-      if (paso++ < texto.length * 2) requestAnimationFrame(tick);
-      else { el.textContent = texto; corriendo = false; }
+    if (quieto) return;
+    cancelAnimationFrame(raf);
+    const t0 = performance.now();
+    let ultimo = -1;
+    const tick = (ahora = t0) => {
+      const ms = ahora - t0;
+      const paso = Math.floor(ms / MEZCLA.cambio);
+      if (paso !== ultimo) {
+        ultimo = paso;
+        el.textContent = [...texto].map((c, i) => (c === ' ' || ms >= MEZCLA.inicio + i * MEZCLA.porLetra ? c : SIGNOS[(Math.random() * SIGNOS.length) | 0])).join('');
+      }
+      if (ms < MEZCLA.inicio + texto.length * MEZCLA.porLetra) raf = requestAnimationFrame(tick);
+      else el.textContent = texto;
     };
     tick();
   });
