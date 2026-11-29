@@ -5,55 +5,118 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>cl/ launcher · tus horas de juego, en todas tus PCs</title>
 <meta name="description" content="Launcher de escritorio para Windows y Linux que registra cuánto jugás a cada juego, de cualquier plataforma, y lo sincroniza con tu Google Drive.">
+<meta name="theme-color" content="#0A0A0B">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800&display=swap">
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="estilo.css">
+<script src="sitio.js" defer></script>
 </head>
 <body>
-<div class="grain"></div>
+<canvas id="dots" aria-hidden="true"></canvas>
+<div class="spotlight" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
 <header class="nav">
-  <a class="logo" href="/"><span class="cl">cl</span><span class="sl">/</span> launcher</a>
+  <a class="logo" href="/" aria-label="cl/ launcher, inicio"><span class="cl">cl</span><span class="sl">/</span> launcher</a>
   <nav class="nav-links">
-    <a href="privacidad.html">Privacidad</a>
-    <a href="terminos.html">Términos</a>
+    <a href="#como" data-scramble>Cómo funciona</a>
+    <a href="privacidad.html" data-scramble>Privacidad</a>
+    <a href="terminos.html" data-scramble>Términos</a>
   </nav>
+  <a class="nav-cta" href="https://github.com/CabraLoca69/cl-launcher/releases"><span data-scramble>Descargar</span><i>↓</i></a>
 </header>
 
 <main>
   <section class="hero">
-    <span class="eyebrow"><b>$</b> windows · linux · gratis</span>
-    <h1>Tus horas de juego,<br><span class="dim">en todas tus PCs</span><span class="star">*</span></h1>
-    <p class="lead">cl/ launcher abre tus juegos, de Steam, de GOG, emuladores o cualquier ejecutable, y anota cuánto jugaste a cada uno. Si querés, guarda una copia en tu Google Drive y suma las horas de todas tus computadoras.</p>
-    <div class="actions">
-      <a class="btn btn-primary" href="https://github.com/CabraLoca69/cl-launcher/releases">Descargar</a>
-      <a class="btn btn-ghost" href="https://github.com/CabraLoca69/cl-launcher">Ver el código</a>
+    <div class="hero-meta">
+      <span>Windows · Linux</span>
+      <span class="hide-sm">Gratis · código abierto</span>
+      <span class="avail"><i></i> v1.0 disponible</span>
     </div>
-    <figure class="shot"><img src="captura.jpg" alt="cl/ launcher con un juego seleccionado, sus horas jugadas y el historial de sesiones" width="1600" height="950"></figure>
+    <h1 class="hero-title">
+      <span class="line">Tus horas</span>
+      <span class="line">de juego, <em class="hl">en todas</em></span>
+      <span class="line dim">tus PCs<span class="star">*</span></span>
+    </h1>
+    <div class="hero-foot">
+      <p class="lead">cl/ launcher abre tus juegos, de Steam, de GOG, emuladores o cualquier ejecutable, y anota cuánto jugaste a cada uno. Si querés, guarda una copia en tu Google Drive y suma las horas de todas tus computadoras.</p>
+      <div class="actions">
+        <a class="btn btn-accent" href="https://github.com/CabraLoca69/cl-launcher/releases">Descargar <span class="arrow">→</span></a>
+        <a class="btn btn-ghost" href="https://github.com/CabraLoca69/cl-launcher">Ver el código ↗</a>
+      </div>
+    </div>
   </section>
 
-  <section class="cards">
-    <article class="card">
-      <span class="eyebrow"><b>01</b> · tiempo</span>
-      <h3>Cada partida, registrada</h3>
-      <p>Abrís el juego desde el launcher y queda anotado cuándo empezaste, cuándo terminaste y cuánto duró.</p>
-    </article>
-    <article class="card">
-      <span class="eyebrow"><b>02</b> · nube</span>
-      <h3>En tu Drive, no en el nuestro</h3>
-      <p>La copia va a una carpeta de tu Google Drive. La app solo ve los archivos que crea ella y no tiene servidores propios.</p>
-    </article>
-    <article class="card">
-      <span class="eyebrow"><b>03</b> · local</span>
-      <h3>Funciona sin internet</h3>
-      <p>Todo vive en tu PC. La sincronización es opcional y está apagada hasta que la activás.</p>
-    </article>
+  <!-- La captura arranca inclinada y se endereza mientras bajás -->
+  <section class="shot-wrap" id="shotWrap">
+    <figure class="shot" id="shot">
+      <div class="shot-bar"><i></i><i></i><i></i><span>cl/ launcher · captura real</span></div>
+      <img src="captura.jpg" alt="cl/ launcher con un juego seleccionado, sus horas jugadas y el historial de sesiones" width="1600" height="950">
+    </figure>
+    <p class="hint">* los nombres de la captura son de juegos inventados</p>
+  </section>
+
+  <section class="section" id="como">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow reveal"><b>01</b> · Cómo funciona</p>
+        <h2 class="section-title reveal">Abrís, jugás,<br><span class="dim">queda anotado.</span></h2>
+      </div>
+      <p class="section-lead reveal">No tenés que acordarte de nada. El launcher sabe cuándo arranca y cuándo se cierra cada juego.</p>
+    </div>
+    <ol class="steps">
+      <li class="reveal"><span class="s-n">01</span><h3>Agregás tus juegos</h3><p>De cualquier plataforma: Steam, GOG, itch, un emulador o un <code>.exe</code> suelto. Los agrupás como quieras.</p></li>
+      <li class="reveal"><span class="s-n">02</span><h3>Jugás como siempre</h3><p>Lo abrís desde el launcher y queda anotado cuándo empezaste, cuándo terminaste y cuánto duró.</p></li>
+      <li class="reveal"><span class="s-n">03</span><h3>Sumás todas tus PCs</h3><p>Activás la copia en Google Drive y las horas de la compu de escritorio y de la notebook se juntan sin pisarse.</p></li>
+    </ol>
+  </section>
+
+  <section class="section split">
+    <div>
+      <p class="eyebrow reveal"><b>02</b> · Sin abrir la ventana</p>
+      <h2 class="section-title reveal">También desde<br><span class="dim">un acceso directo.</span></h2>
+      <p class="section-lead reveal">Si preferís tu propio atajo o el menú del sistema, el launcher abre el juego sin mostrar la interfaz y registra la sesión igual.</p>
+    </div>
+    <pre class="term reveal" aria-label="Ejemplo en la terminal"><span class="c-mute">$</span> <span class="c-fn">cl-launcher</span> --launch <span class="c-str">"Echoes of Vael"</span> --platform <span class="c-str">"Steam"</span>
+<span class="c-vio">→</span> abriendo Echoes of Vael…
+<span class="c-vio">→</span> sesión en curso  <span class="c-mute">21:34</span>
+<span class="c-vio">→</span> juego cerrado    <span class="c-mute">23:37</span>
+<span class="c-ok">[ OK ]</span> 2 h 03 min guardados
+<span class="c-ok">[ OK ]</span> copia en Drive al día <span class="c-mute">(3 equipos)</span><span class="caret"></span></pre>
+  </section>
+
+  <section class="section">
+    <p class="eyebrow reveal"><b>03</b> · Tus datos</p>
+    <h2 class="section-title reveal">Tuyos, y de<br><span class="dim">nadie más.</span></h2>
+    <div class="cards">
+      <article class="card glow reveal">
+        <span class="eyebrow"><b>nube</b></span>
+        <h3>En tu Drive, no en el nuestro</h3>
+        <p>La copia va a una carpeta de tu Google Drive. La app solo ve los archivos que crea ella y no tiene servidores propios.</p>
+      </article>
+      <article class="card reveal">
+        <span class="eyebrow"><b>local</b></span>
+        <h3>Funciona sin internet</h3>
+        <p>Todo vive en tu PC. La sincronización es opcional y está apagada hasta que la activás.</p>
+      </article>
+      <article class="card reveal">
+        <span class="eyebrow"><b>abierto</b></span>
+        <h3>Código a la vista</h3>
+        <p>Podés leer exactamente qué hace y qué sube. Sin publicidad, sin estadísticas de uso. <a href="privacidad.html">Leé la política</a>.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="final">
+    <h2 class="final-title reveal">Jugá tranquilo.<br><span class="hl">Las horas las cuento yo.</span></h2>
+    <a class="btn btn-accent btn-lg reveal" href="https://github.com/CabraLoca69/cl-launcher/releases">Descargar cl/ launcher <span class="arrow">→</span></a>
   </section>
 </main>
 
 <footer>
-  <span class="meta">cl/soluciones · Buenos Aires</span>
+  <a class="logo small" href="https://cl-soluciones.dev" title="Hecho por cl/soluciones"><span class="cl">cl</span><span class="sl">/</span>soluciones</a>
   <span class="meta"><a href="privacidad.html">Privacidad</a> · <a href="terminos.html">Términos</a> · <a href="mailto:tech@cl-soluciones.dev">tech@cl-soluciones.dev</a></span>
 </footer>
 </body>
