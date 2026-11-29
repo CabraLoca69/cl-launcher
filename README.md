@@ -1,6 +1,14 @@
-# Launcher_exp
+# cl/ launcher
 
 Launcher personal para trackear tiempo de juego (o de uso) de cualquier `.exe`/binario, sin depender de plataformas oficiales o de Steam.
+
+![Panel de un juego: horas jugadas, última vez, botón Jugar e historial de sesiones](./documentacion/capturas/juego.jpg)
+
+- **Tus horas, de verdad:** cada vez que lanzás algo desde el launcher (o desde un acceso directo que crea él), se registra la sesión hasta que el proceso se cierra.
+- **Historial por juego:** horas totales, última vez y las últimas sesiones con su duración.
+- **Bibliotecas:** agrupá tus juegos en plataformas (Steam, GOG, emuladores, lo que quieras) apuntando a sus carpetas.
+- **Favoritos** a un click, **varios juegos a la vez** (opcional) y **sincronización con Google Drive** entre PCs.
+- **Temas:** `cl/` (el de la marca) y Cyberpunk, Oscuro, Claro, Nord y Dracula.
 
 ## ¿Por qué un launcher?
 
@@ -27,7 +35,7 @@ La interfaz vieja (Tk, `--tk`) se eliminó; la última versión que la incluye e
 ## ¿Cómo funciona?
 
 ### 1. Agregar una plataforma
-Botón **"Agregar plataforma"** → te pide un nombre y un directorio.
+Botón **"+ Plataforma"** → te pide un nombre y un directorio.
 
 Deberías seleccionar la carpeta **raíz** donde están tus programas. Por ejemplo, si quisieras agregar Steam (no es realmente el caso de uso pensado para esto, pero se puede), seleccionarías:
 
@@ -40,7 +48,7 @@ El launcher automáticamente busca y muestra todos los ejecutables encontrados. 
 A partir de ahí, cada vez que entrés vas a tener la plataforma (con el nombre que hayas puesto) y los programas que hayas decidido dejar.
 
 ### 2. Gestionar programas y plataformas
-Click derecho en un espacio vacío → **"Agregar programa"**.
+Botón **"+ Agregar juego"** debajo de la lista (o click derecho en un espacio vacío → **"Agregar juego"**).
 
 Desde el menú de un juego podés jugarlo, quitarlo, marcarlo como favorito, crear accesos directos o cambiar su ejecutable. Con el juego seleccionado, **Enter** lo lanza y **Supr** lo quita (pide confirmación).
 
@@ -49,7 +57,7 @@ Con click derecho sobre la pestaña de la plataforma:
 - **Recargar**: reescanea sus directorios
 - **Eliminar plataforma**
 
-En **⚙ Configuración** están la sincronización en la nube, la opción de permitir varios juegos abiertos a la vez y el **tema** de la interfaz (Cyberpunk, Oscuro, Claro, Nord, Dracula). Para crear un tema, copiá un `.json` de `data/themes/` y cambiá los colores (`#RRGGBB`).
+En **Ajustes** están la sincronización en la nube, la opción de permitir varios juegos abiertos a la vez y el **tema** de la interfaz (`cl/`, Cyberpunk, Oscuro, Claro, Nord, Dracula). Para crear un tema, copiá un `.json` de `data/themes/` y cambiá los colores (`#RRGGBB`); todos comparten la misma plantilla (`data/themes/base.qss`).
 
 Quitar un programa o una plataforma **no borra las horas jugadas**: dejan de mostrarse, y si volvés a agregarlos (o reescaneás) reaparecen con su historial.
 
@@ -62,10 +70,28 @@ El launcher sincroniza los datos en la nube para no perderlos:
 
 > ⚠️ Actualmente **solo yo puedo usar esta función**: el programa no está publicado, así que hay que habilitar el acceso a la API desde mi propia cuenta de Google. Si activás el cloud sync sin tener las credenciales de Google configuradas, el launcher no se rompe — tira un error al intentar sincronizar y sigue funcionando normalmente, simplemente sin guardar nada en la nube.
 
+## Capturas
+
+| Inicio de una plataforma | Sin plataformas todavía |
+|---|---|
+| ![Favoritos de la plataforma sobre una nube de puntos](./documentacion/capturas/inicio.jpg) | ![Estado vacío con el logo cl/ hecho de puntos](./documentacion/capturas/vacio.jpg) |
+
+Los mismos paneles con otros temas:
+
+| Cyberpunk | Nord | Claro |
+|---|---|---|
+| ![Tema Cyberpunk](./documentacion/capturas/tema_cyberpunk.jpg) | ![Tema Nord](./documentacion/capturas/tema_nord.jpg) | ![Tema Claro](./documentacion/capturas/tema_claro.jpg) |
+
+<p align="center"><img src="./documentacion/capturas/ajustes.png" alt="Ajustes: nube, juegos y apariencia" width="440"></p>
+
+> Las capturas usan juegos inventados.
+
 ## Instalación / Ejecución
 
 Por el momento la forma de instalar y ejecutar es clonar el repo y ejecutar launcher69.py directamente, la interfaz puede tener errores.
 De todas formas deberias tomarte el trabajo de instalar las ['dependencias'](./requirements.txt) necesarias para que esto funcione.
+
+**Fuentes de la marca:** el tema `cl/` usa Cabinet Grotesk, General Sans y JetBrains Mono, que se cargan desde `data/themes/fonts/`. JetBrains Mono viene en el repo; Cabinet Grotesk y General Sans (licencia FFL de [Fontshare](https://www.fontshare.com)) se pueden empaquetar en la app pero no publicar en un repo, así que hay que bajarlas aparte y dejar los `.ttf` (`CabinetGrotesk-Medium/Bold/Extrabold`, `GeneralSans-Regular/Medium/Semibold`) en esa carpeta. Sin ellas la app usa las fuentes del sistema.
 
 Se puede empaquetar ejecutando `build.py` (antes: `pip install -r requirements-dev.txt`, que trae PyInstaller) (decide solo si genera `.exe` o binario según el SO). El resultado queda en `dist/Launcher69/`, ya con la estructura que necesita:
 

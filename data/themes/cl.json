@@ -1,0 +1,20 @@
+{
+  "name": "cl/",
+  "colors": {
+    "bg": "#0a0a0b",
+    "sidebar": "#0d0d0f",
+    "surface": "#161619",
+    "surface_alt": "#111113",
+    "border": "#26262b",
+    "text": "#f2f1ec",
+    "text_bright": "#f2f1ec",
+    "text_soft": "#cfcfd6",
+    "text_muted": "#8b8b92",
+    "text_dim": "#5e5e68",
+    "text_faint": "#3a3a40",
+    "accent": "#c8ff3d",
+    "accent2": "#7c5cff",
+    "warning": "#ffcb6b",
+    "danger": "#ff8a8a"
+  }
+}
