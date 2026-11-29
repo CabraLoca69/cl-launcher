@@ -27,6 +27,10 @@ class QtEventBus(QObject):
         self.ui_registry[platform] = ui_instance
         self._watch_running(platform, ui_instance)
 
+    #Si cambiamos el nombre de una pestaña hay un watcher mirando algo que ya no existe. (quedan registradas la vieja y la nueva)
+    def unregister_ui(self, platform: str) -> None:
+        self.ui_registry.pop(platform, None)
+
     def notify_game_closed(self, platform_name, game_name):
         self.game_closed.emit(platform_name, game_name)
 
@@ -72,6 +76,9 @@ class NullEventBus:
     """Sin UI (`--launch`): nadie escucha."""
 
     def register_ui(self, platform, ui_instance):
+        pass
+
+    def unregister_ui(self, platforn):
         pass
 
     def notify_game_started(self, platform_name, game_name):

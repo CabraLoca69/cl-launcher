@@ -1322,6 +1322,8 @@ class MainWindow(QMainWindow):
         dlg = PlatformPropertiesDialog(self, platform_name)
         dlg.exec()
         if dlg.changed:
+            if dlg.platform_name != platform_name:
+                get_event_bus().unregister_ui(platform_name)
             self._replace_tab(index, dlg.platform_name)
 
     def _reload_tab(self, index: int):
