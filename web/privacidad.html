@@ -9,15 +9,19 @@
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="estilo.css">
+<script src="sitio.js" defer></script>
 </head>
 <body>
-<div class="grain"></div>
+<canvas id="dots" aria-hidden="true"></canvas>
+<div class="spotlight" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
 <header class="nav">
-  <a class="logo" href="/"><span class="cl">cl</span><span class="sl">/</span> launcher</a>
+  <a class="logo" href="/" aria-label="cl/ launcher, inicio"><span class="cl">cl</span><span class="sl">/</span> launcher</a>
   <nav class="nav-links">
     <a href="privacidad.html" aria-current="page">Privacidad</a>
     <a href="terminos.html">Términos</a>
   </nav>
+  <a class="nav-cta" href="https://github.com/CabraLoca69/cl-launcher/releases"><span data-scramble>Descargar</span><i>↓</i></a>
 </header>
 
 <main class="legal">
@@ -94,8 +98,8 @@
 </main>
 
 <footer>
-  <span class="meta">cl/soluciones · Buenos Aires</span>
-  <span class="meta"><a href="/">Inicio</a> · <a href="terminos.html">Términos</a></span>
+  <a class="logo small" href="https://cl-soluciones.dev" title="Hecho por cl/soluciones"><span class="cl">cl</span><span class="sl">/</span>soluciones</a>
+  <span class="meta"><a href="/">Inicio</a> · <a href="privacidad.html">Privacidad</a> · <a href="terminos.html">Términos</a> · <a href="mailto:tech@cl-soluciones.dev">tech@cl-soluciones.dev</a></span>
 </footer>
 </body>
 </html>
