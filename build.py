@@ -15,11 +15,14 @@ def run(cmd):
 
 
 def copy_app_data():
-    """Íconos y temas van al lado del ejecutable: la app los lee de data/ junto a él.
-    Los datos del usuario (databases/, cloud_files/) no se tocan."""
+    """Íconos, temas y la credencial OAuth de la app van al lado del ejecutable.
+    Los datos del usuario (databases/, token.json, machine_id.txt) no se tocan."""
     for folder in ("icons", "themes"):
         target = os.path.join(DIST_DIR, "data", folder)
         shutil.copytree(os.path.join("data", folder), target, dirs_exist_ok=True)
+    cloud = os.path.join(DIST_DIR, "data", "cloud_files")
+    os.makedirs(cloud, exist_ok=True)
+    shutil.copy2(os.path.join("data", "cloud_files", "credentials.json"), cloud)
 
 
 def clean():
