@@ -15,7 +15,7 @@ Diferencias clave con la versión tkinter:
 """
 
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QGuiApplication, QKeyEvent
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -101,6 +101,7 @@ class BasePopup(QDialog):
             )
 
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+        self.setObjectName("basePopup")
         self.setModal(modal)
 
     def showEvent(self, event):
@@ -174,19 +175,29 @@ class CustomPopupMenu(BasePopup):
         self._layout.addWidget(btn)
         return btn
 
-    def show_at(self, global_pos: QPoint, offset_x: int = 0, offset_y: int = 0):
+    def show_at(
+        self,
+        global_pos: QPoint,
+        offset_x: int = 0,
+        offset_y: int = 0,
+        align_right: bool = False,
+    ):
+        """Abre el menú en `global_pos` (una ventana Popup se mueve en coordenadas
+        globales). Con `align_right`, el borde derecho del menú queda ahí."""
         if self.isVisible():
             self._respond(None)
             return
 
         self.adjustSize()
 
-        adjusted = QPoint(global_pos.x() + offset_x, global_pos.y() + offset_y)
-
-        parent = self.parentWidget()
-        local = parent.mapFromGlobal(adjusted) if parent else adjusted
-
-        self.move(local)
+        x = global_pos.x() + offset_x - (self.width() if align_right else 0)
+        y = global_pos.y() + offset_y
+        screen = QGuiApplication.screenAt(global_pos)
+        if screen is not None:
+            area = screen.availableGeometry()
+            x = max(area.left(), min(x, area.right() - self.width()))
+            y = max(area.top(), min(y, area.bottom() - self.height()))
+        self.move(QPoint(x, y))
         self.raise_()
         self.show()
 
@@ -222,12 +233,13 @@ class InputDialog(BasePopup):
         super().__init__(parent, callback)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(12)
+        layout.setContentsMargins(28, 24, 28, 22)
+        layout.setSpacing(14)
+        self.setMinimumWidth(380)
 
         # Prompt
         lbl = QLabel(prompt)
-        lbl.setObjectName("inputDialogPrompt")
+        lbl.setObjectName("dialogTitle")
         layout.addWidget(lbl)
 
         # Campo de texto
@@ -245,11 +257,11 @@ class InputDialog(BasePopup):
         btn_ok.clicked.connect(lambda: self._respond_input(confirmed=True))
 
         btn_cancel = QPushButton("Cancelar")
-        btn_cancel.setObjectName("btnDanger")
         btn_cancel.clicked.connect(lambda: self._respond_input(confirmed=False))
 
-        btn_layout.addWidget(btn_ok)
+        btn_layout.addStretch()
         btn_layout.addWidget(btn_cancel)
+        btn_layout.addWidget(btn_ok)
         layout.addLayout(btn_layout)
 
         self.entry.setFocus()
@@ -301,8 +313,9 @@ class ConfirmDialog(BasePopup):
         super().__init__(parent, callback)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 20)
-        layout.setSpacing(14)
+        layout.setContentsMargins(28, 24, 28, 22)
+        layout.setSpacing(12)
+        self.setMinimumWidth(400)
 
         # Título
         lbl_title = QLabel(title)
@@ -319,20 +332,17 @@ class ConfirmDialog(BasePopup):
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(8)
 
-        btn_yes = QPushButton("✅  Sí")
+        btn_yes = QPushButton("Sí, dale")
         btn_yes.setObjectName("btnSuccess")
-        btn_yes.setFixedWidth(100)
         btn_yes.clicked.connect(lambda: self._respond(True))
 
-        btn_no = QPushButton("❌  No")
-        btn_no.setObjectName("btnDanger")
-        btn_no.setFixedWidth(100)
+        btn_no = QPushButton("Cancelar")
         btn_no.clicked.connect(lambda: self._respond(False))
 
         btn_layout.addStretch()
-        btn_layout.addWidget(btn_yes)
         btn_layout.addWidget(btn_no)
-        btn_layout.addStretch()
+        btn_layout.addWidget(btn_yes)
+        layout.addSpacing(6)
         layout.addLayout(btn_layout)
 
         # Enter = confirmar

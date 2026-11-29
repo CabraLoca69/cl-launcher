@@ -14,6 +14,7 @@
     "text_faint": "#555555",
     "accent": "#5aa9e6",
     "accent2": "#e05555",
-    "warning": "#f0c040"
+    "warning": "#f0c040",
+    "danger": "#e05555"
   }
 }

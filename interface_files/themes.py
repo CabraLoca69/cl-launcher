@@ -35,6 +35,8 @@ COLOR_KEYS = (
     "accent2",
     "warning",
 )
+# Colores que se agregaron después: si un tema no los trae, salen de otro de la paleta
+OPTIONAL_KEYS = {"danger": "accent2"}
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 _TOKEN = re.compile(r"@([a-z_0-9]+)(?:/(\d{1,3}))?")
 _COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
@@ -52,6 +54,9 @@ def load_theme(path: Path) -> Theme:
     la plantilla (`@color/NN`), porque Qt lee 8 dígitos como `#AARRGGBB`."""
     data = json.loads(path.read_text(encoding="utf-8"))
     colors = data.get("colors", {})
+    for key, fallback in OPTIONAL_KEYS.items():
+        if key not in colors and fallback in colors:
+            colors[key] = colors[fallback]
     missing = [k for k in COLOR_KEYS if k not in colors]
     if missing:
         raise ValueError(f"Al tema {path.name} le faltan colores: {missing}")
@@ -89,13 +94,19 @@ def render(template: str, colors: dict[str, str]) -> str:
     return _TOKEN.sub(replace, _COMMENT.sub("", template))
 
 
-def stylesheet(theme_id: str, themes_dir: Path = THEMES_DIR) -> str:
-    """Hoja de estilos del tema; si no existe o está roto, la del tema por defecto."""
-    themes_dir = Path(themes_dir)
+def find_theme(theme_id: str, themes_dir: Path = THEMES_DIR) -> Theme | None:
+    """El tema pedido; si no existe o está roto, el tema por defecto."""
     by_id = {t.id: t for t in list_themes(themes_dir)}
     theme = by_id.get(theme_id) or by_id.get(DEFAULT_THEME)
     if theme is None:
         logger.error("No hay temas válidos en %s", themes_dir)
+    return theme
+
+
+def stylesheet(theme_id: str, themes_dir: Path = THEMES_DIR) -> str:
+    """Hoja de estilos del tema; si no existe o está roto, la del tema por defecto."""
+    theme = find_theme(theme_id, Path(themes_dir))
+    if theme is None:
         return ""
-    template = (themes_dir / "base.qss").read_text(encoding="utf-8")
+    template = (Path(themes_dir) / "base.qss").read_text(encoding="utf-8")
     return render(template, theme.colors)

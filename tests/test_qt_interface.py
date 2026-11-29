@@ -89,7 +89,8 @@ def test_closing_a_game_moves_it_to_the_top_and_refreshes_favorites(
 
     assert _names(tab)[0] == "c"
     assert tab.detail_panel.current_game == "c"
-    assert "1.0 hs" in tab.detail_panel.name_label.text()
+    assert tab.detail_panel.name_label.text() == "c"
+    assert tab.detail_panel.hours_label.text() == "1.0 hs"
     assert (
         "1.0 hs"
         in tab.favorites_panel._container.findChildren(
@@ -104,7 +105,7 @@ def test_detail_panel_refreshes_while_game_runs(store, bus, no_icons):
     sid = store.start_session(store.get_game("steam", "a").id, "pc", pid=os.getpid())
     store.update_session(sid, 7200)
     tab.detail_panel._refresh_if_running()
-    assert "2.0 hs" in tab.detail_panel.name_label.text()
+    assert tab.detail_panel.hours_label.text() == "2.0 hs"
 
 
 def test_settings_window_toggles_multiple_games(store, bus):
