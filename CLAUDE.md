@@ -24,7 +24,7 @@ Aclaracion:
 
 ## Convenciones
 - Type hints en funciones públicas.
-- Tests en `tests/`, un archivo por módulo (`test_<modulo>.py`).
+- Tests en `tests/`, un archivo por módulo (`test_<modulo>.py`). En `tests/manual/` van herramientas para probar a mano (pytest no las corre), ej. `dummy_library.py` arma una biblioteca falsa enorme para escanear.
 - Funciones chicas, sin código muerto. Avisar antes de agregar una dependencia de runtime.
 - Errores con `logging`, no `print`.
 - Tarea terminada = tests, ruff y mypy en verde.
