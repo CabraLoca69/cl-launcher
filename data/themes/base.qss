@@ -68,6 +68,22 @@ QLabel#accountLabel {
     border: 1px dashed @text/16;
 }
 
+/* Línea de consola del escaneo (header y propiedades) */
+QLabel#scanStatus {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    color: @text_muted;
+}
+
+/* Steam ID en la tarjeta del juego: etiqueta técnica, recta y punteada */
+QLabel#steamTag {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10px;
+    color: @text_muted;
+    padding: 4px 10px;
+    border: 1px dashed @text/16;
+}
+
 /* ── Botones ─────────────────────────────────────────────────── */
 /* Fantasma (por defecto): píldora con borde suave */
 QPushButton {

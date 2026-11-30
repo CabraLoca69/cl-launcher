@@ -1,7 +1,10 @@
 import logging
 import sys
+import threading
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import (
     QAbstractAnimation,
@@ -69,7 +72,136 @@ logger = logging.getLogger(__name__)
 LIVE_REFRESH_MS = 5000  # refresco del detalle de un juego que está corriendo
 EXTERNAL_POLL_MS = 3000  # búsqueda de juegos lanzados desde accesos directos
 FADE_MS = 180  # fundido al cambiar de juego en el panel derecho
+STATUS_HIDE_MS = 6000  # cuánto queda a la vista el resultado de un escaneo
 EMPTY_HINT = "Elegí una carpeta con juegos y el launcher arranca a contar tus horas."
+PATH_ROLE = Qt.ItemDataRole.UserRole  # ruta del exe guardada en cada ítem de la lista
+
+# Ruta del exe → ícono ya cargado. Lo comparten las pestañas: al reconstruir una
+# (recargar, propiedades) los íconos no se vuelven a extraer.
+_ICONS: dict[str, QIcon] = {}
+
+
+# ===========================================================================
+# Tareas en segundo plano
+# ===========================================================================
+class _Worker(QObject):
+    done = Signal(object)
+    progress = Signal(object)
+    failed = Signal()
+
+    def __init__(self, job: Callable, cancelled: Callable[[], bool]):
+        super().__init__()
+        self._job = job
+        self._cancelled = cancelled
+
+    def run(self) -> None:
+        try:
+            result = self._job(self.progress.emit, self._cancelled)
+        except Exception:
+            logger.exception("Falló una tarea en segundo plano")
+            self.failed.emit()
+            return
+        self.done.emit(result)
+
+
+class BackgroundTask(QObject):
+    """Corre `job(report, cancelled)` en otro hilo, así la ventana no se congela.
+
+    `done(resultado)`, `progress(lo que se pase a report)` y `failed()` llegan en el
+    hilo de la UI: se pueden conectar a cualquier función. La tarea cuelga de la app
+    y no de un widget, porque el widget se puede borrar con el hilo andando;
+    `cancel()` hace que `cancelled()` dé True para que el job corte cuando pueda.
+    """
+
+    done = Signal(object)
+    progress = Signal(object)
+    failed = Signal()
+
+    def __init__(self, job: Callable[[Callable, Callable[[], bool]], Any]):
+        app = QApplication.instance()
+        assert app is not None, "las tareas necesitan la QApplication creada"
+        super().__init__(app)
+        self._stop = threading.Event()
+        self._thread = QThread(self)
+        self._worker = _Worker(job, self._stop.is_set)
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        # De señal a señal: se vuelven a emitir desde este objeto, en el hilo de la UI
+        self._worker.done.connect(self.done)
+        self._worker.progress.connect(self.progress)
+        self._worker.failed.connect(self.failed)
+        self._worker.done.connect(self._thread.quit)
+        self._worker.failed.connect(self._thread.quit)
+        self._thread.finished.connect(self._finish)
+        app.aboutToQuit.connect(self._shutdown)
+
+    def start(self) -> "BackgroundTask":
+        _RUNNING_TASKS.add(self)
+        self._thread.start()
+        return self
+
+    def cancel(self) -> None:
+        self._stop.set()
+
+    def _finish(self) -> None:
+        _RUNNING_TASKS.discard(self)
+        self._worker.deleteLater()
+        self.deleteLater()
+
+    def _shutdown(self) -> None:
+        self.cancel()
+        self._thread.quit()
+        self._thread.wait()
+
+
+# Referencia a las tareas en curso, para que Python no las junte con el hilo andando
+_RUNNING_TASKS: set[BackgroundTask] = set()
+
+
+class ScanStatus(QWidget):
+    """Línea de consola del escaneo: `◆ $ scan …/steamapps/common` mientras busca,
+    `✓ 3 juegos · steam` al terminar (y se va sola)."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        self.diamond = brand.PulseDiamond(6)
+        self.label = QLabel()
+        self.label.setObjectName("scanStatus")
+        layout.addWidget(self.diamond)
+        layout.addWidget(self.label)
+        self._hide_timer = QTimer(self)
+        self._hide_timer.setSingleShot(True)
+        self._hide_timer.timeout.connect(self.hide)
+        self.hide()
+
+    def start(self, text: str) -> None:
+        self._hide_timer.stop()
+        self.label.setText(f"$ scan {text}")
+        self.diamond.show()
+        self.show()
+
+    def finish(self, text: str) -> None:
+        self.diamond.hide()
+        self.label.setText(text)
+        self.show()
+        self._hide_timer.start(STATUS_HIDE_MS)
+
+
+def _short_path(folder: str) -> str:
+    """`/home/vos/Games/steam/steamapps` → `…/steam/steamapps`."""
+    parts = Path(folder).parts
+    return folder if len(parts) <= 3 else "…/" + "/".join(parts[-2:])
+
+
+def _new_games_text(added: int) -> str:
+    if added <= 0:
+        return "✓ sin juegos nuevos"
+    return (
+        f"✓ {added} juego{'s' if added != 1 else ''} nuevo{'s' if added != 1 else ''}"
+    )
 
 
 def fade_in(widget: QWidget) -> None:
@@ -297,10 +429,9 @@ class FavoritesPanel(QWidget):
         icon_label = QLabel()
         icon_label.setFixedSize(28, 28)
         icon_label.setScaledContents(True)
-        qicon_Path = (
-            PlatformHandler().get("icons").get_icon(path)
-        )  # lo cachea, si ya existe devuelve el path al cacheado
-        qicon = load_qicon(qicon_Path)
+        qicon = _ICONS.get(path)
+        if qicon is None:
+            qicon = load_qicon(DataManager().game_icon(path))
         if qicon and not qicon.isNull():
             icon_label.setPixmap(qicon.pixmap(28, 28))
 
@@ -386,6 +517,12 @@ class GameDetailPanel(QWidget):
         self.icon_label.setScaledContents(True)
         head.addWidget(self.icon_label)
         head.addWidget(brand.eyebrow("02", f"Juego  ·  {platform_name}"), stretch=1)
+        self.steam_tag = QLabel()
+        self.steam_tag.setObjectName("steamTag")
+        self.steam_tag.setToolTip("Steam ID del juego")
+        brand.tracked(self.steam_tag, 14, upper=True)
+        self.steam_tag.hide()
+        head.addWidget(self.steam_tag)
         card_layout.addLayout(head)
         card_layout.addSpacing(10)
 
@@ -481,7 +618,6 @@ class GameDetailPanel(QWidget):
     # ------------------------------------------------------------------
     def show_game(self, game_name: str, icon: QIcon | None = None):
         self.current_game = game_name
-        self._icon = icon
 
         self.name_label.setText(game_name)
         self.hours_label.setText(
@@ -492,7 +628,18 @@ class GameDetailPanel(QWidget):
         self.live_box.setVisible(running)
         self.live_divider.setVisible(running)
 
-        # Ícono
+        self.set_icon(icon)
+        self.sync_favorite()
+        self.sync_steam_id()
+
+        # Sesiones
+        sessions = store.recent_sessions(self.platform_name, game_name)
+        self.last_label.setText(_last_played(sessions))
+        self._populate_sessions(sessions)
+
+    def set_icon(self, icon: QIcon | None) -> None:
+        """También se llama sola cuando el ícono termina de cargarse en otro hilo."""
+        self._icon = icon
         if icon and not icon.isNull():
             self.icon_label.setPixmap(icon.pixmap(32, 32))
             self.icon_label.show()
@@ -500,12 +647,12 @@ class GameDetailPanel(QWidget):
             self.icon_label.clear()
             self.icon_label.hide()
 
-        self.sync_favorite()
-
-        # Sesiones
-        sessions = store.recent_sessions(self.platform_name, game_name)
-        self.last_label.setText(_last_played(sessions))
-        self._populate_sessions(sessions)
+    def sync_steam_id(self) -> None:
+        """Etiqueta `STEAM · 892970` si el juego tiene Steam ID."""
+        game = store.get_game(self.platform_name, self.current_game or "")
+        appid = game.steam_appid if game else None
+        self.steam_tag.setText(f"Steam  ·  {appid}" if appid else "")
+        self.steam_tag.setVisible(bool(appid))
 
     def sync_favorite(self) -> None:
         """Pinta la estrella en lima si el juego es favorito."""
@@ -634,6 +781,8 @@ class PlatformTab(QWidget):
         self.platform_name = platform_name
         self.file_manager = FileManager()
         GameLauncherController().register_ui(self.platform_name, self)
+        self._all_games: list[dict] = []
+        self._icons_task: BackgroundTask | None = None
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -807,26 +956,62 @@ class PlatformTab(QWidget):
         """Vuelve a leer la lista de juegos, conservando búsqueda y selección."""
         current = self.games_tree.currentItem()
         selected = current.text(0) if current else None
-        self.fill_games(
-            DataManager().collect_platform_data(self.platform_name)["grouped"]
-        )
+        data = DataManager().collect_platform_data(self.platform_name, with_icons=False)
+        self.fill_games(data["grouped"])
         self._filter_games(self.search_bar.text())
         item = self._find_item_by_name(selected) if selected else None
         if item:
             self.games_tree.setCurrentItem(item)
 
     def fill_games(self, games: list):
+        """Llena la lista. Los íconos que todavía no se cargaron van llegando después."""
         self.games_tree.clear()
         self._all_games = games
         for game in games:
             self._add_game_item(game)
         self._update_count()
+        self._load_missing_icons()
 
     def _add_game_item(self, game: dict):
         item = QTreeWidgetItem([game["name"]])
-        if game.get("icon"):
-            item.setIcon(0, load_qicon(game["icon"]))
+        item.setData(0, PATH_ROLE, game["path"])
+        icon = _ICONS.get(game["path"])
+        if icon is None and game.get("icon"):
+            icon = _ICONS[game["path"]] = load_qicon(game["icon"])
+        if icon is not None:
+            item.setIcon(0, icon)
         self.games_tree.addTopLevelItem(item)
+
+    def _load_missing_icons(self) -> None:
+        """Saca los íconos que faltan en otro hilo (wrestool tarda con cada exe nuevo)."""
+        paths = [g["path"] for g in self._all_games if g["path"] not in _ICONS]
+        if not paths:
+            return
+
+        def job(report, cancelled):
+            manager = DataManager()
+            for path in paths:
+                if cancelled():
+                    return
+                report((path, manager.game_icon(path)))
+
+        if self._icons_task is not None:
+            self._icons_task.cancel()
+        self._icons_task = task = BackgroundTask(job)
+        task.progress.connect(self._on_icon_loaded)
+        self.destroyed.connect(task.cancel)
+        task.start()
+
+    def _on_icon_loaded(self, loaded: tuple[str, str]) -> None:
+        path, icon_file = loaded
+        icon = _ICONS[path] = load_qicon(icon_file)
+        tree = self.games_tree
+        for i in range(tree.topLevelItemCount()):
+            item = tree.topLevelItem(i)
+            if item.data(0, PATH_ROLE) == path:
+                item.setIcon(0, icon)
+                if item.text(0) == self.detail_panel.current_game:
+                    self.detail_panel.set_icon(icon)
 
     def _delete_selected_item(self):
         removed = False
@@ -936,11 +1121,16 @@ class PlatformTab(QWidget):
         dlg = InputDialog(
             self,
             prompt="Ingresar Steam ID",
-            callback=lambda value: (
-                value and store.set_steam_appid(self.platform_name, game_name, value)
-            ),
+            callback=lambda value: self._set_steam_id(game_name, value),
         )
         dlg.exec()
+
+    def _set_steam_id(self, game_name: str, value: str) -> None:
+        if not value:
+            return
+        store.set_steam_appid(self.platform_name, game_name, value)
+        if self.detail_panel.current_game == game_name:
+            self.detail_panel.sync_steam_id()
 
     def _game_path(self, game_name):
         game = store.get_game(self.platform_name, game_name)
@@ -1126,9 +1316,10 @@ class MainWindow(QMainWindow):
 
         self.setCentralWidget(root)
 
+        self._scanning = False
         if store.list_platforms():
             self.empty_label.setText("$ cargando plataformas…")
-            self._start_reload(callback=self._on_reload_finished)
+            self._start_reload()
 
         self.sessions_bar = SessionsBar()
         root_layout.addWidget(self.sessions_bar)
@@ -1145,8 +1336,18 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------
 
-    def _start_reload(self, callback=None):
-        reload_with_thread(self, callback)
+    def _start_reload(self) -> None:
+        """Carga las plataformas guardadas en otro hilo; los íconos llegan después."""
+
+        def job(_report, _cancelled):
+            return [
+                DataManager().collect_platform_data(name, with_icons=False)
+                for name in store.list_platforms()
+            ]
+
+        task = BackgroundTask(job)
+        task.done.connect(self._on_reload_finished)
+        task.start()
 
     def _on_reload_finished(self, all_data: list):
         for data in all_data:
@@ -1192,6 +1393,9 @@ class MainWindow(QMainWindow):
         self.account_label.setObjectName("accountLabel")
         brand.tracked(self.account_label, 6)
         self.update_title_label()
+        self.scan_status = ScanStatus()
+        layout.addWidget(self.scan_status)
+        layout.addSpacing(10)
         layout.addWidget(self.account_label)
         layout.addSpacing(6)
 
@@ -1223,7 +1427,7 @@ class MainWindow(QMainWindow):
         hint.setObjectName("heroSub")
         layout.addWidget(hint)
         layout.addSpacing(18)
-        start = brand.GlowButton("+   Agregar plataforma")
+        start = self.btn_start = brand.GlowButton("+   Agregar plataforma")
         start.setObjectName("btnPrimary")
         start.clicked.connect(self.add_platform)
         layout.addWidget(start, alignment=Qt.AlignmentFlag.AlignLeft)
@@ -1236,6 +1440,8 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------
     def add_platform(self):
+        if self._scanning:
+            return
         result = ask_platform_folder(self)
         if not result:
             return
@@ -1246,11 +1452,55 @@ class MainWindow(QMainWindow):
                 self, "Plataforma existente", f"Ya existe '{platform_name}'."
             )
             return
-        self.file_manager.add_platform(platform_name, folder)
 
-        data = DataManager().collect_platform_data(platform_name)
+        def job(_report, _cancelled):
+            self.file_manager.add_platform(platform_name, folder)
+            return DataManager().collect_platform_data(platform_name, with_icons=False)
+
+        self._scan(_short_path(folder), job, self._on_platform_added)
+
+    def _on_platform_added(self, data: dict) -> None:
         self._add_platform_tab(data)
         self.tab_widget.setCurrentIndex(self.tab_widget.count() - 1)
+        n = len(data["grouped"])
+        self.scan_status.finish(
+            f"✓ {n} juego{'s' if n != 1 else ''}  ·  {data['platform']}"
+        )
+
+    # ------------------------------------------------------------------
+    def _scan(self, what: str, job: Callable, on_done: Callable) -> None:
+        """Escanea en otro hilo, con la línea de consola en el header. Mientras
+        tanto no se puede empezar otro escaneo (agregar, recargar, propiedades)."""
+        self._set_scanning(True)
+        self.scan_status.start(what)
+        if self.empty_state.isVisible():
+            self.empty_label.setText(f"$ scan {what}  →  buscando juegos…")
+
+        def finished(result) -> None:
+            self._set_scanning(False)
+            on_done(result)
+
+        def failed() -> None:
+            self._set_scanning(False)
+            self.empty_label.setText(EMPTY_HINT)
+            self.scan_status.finish("✗ no se pudo escanear (ver el log)")
+
+        task = BackgroundTask(job)
+        task.done.connect(finished)
+        task.failed.connect(failed)
+        task.start()
+
+    def _set_scanning(self, scanning: bool) -> None:
+        self._scanning = scanning
+        for btn in (self.btn_add_platform, self.btn_start):
+            btn.setEnabled(not scanning)
+
+    def _tab_index(self, platform_name: str) -> int:
+        """La pestaña puede haberse movido mientras se escaneaba: se busca por nombre."""
+        for i in range(self.tab_widget.count()):
+            if self.tab_widget.tabText(i) == platform_name:
+                return i
+        return -1
 
     def _open_settings(self):
         dlg = SettingsWindow(self)
@@ -1306,9 +1556,10 @@ class MainWindow(QMainWindow):
             [self.tab_widget.tabText(i) for i in range(self.tab_widget.count())]
         )
 
-    def _replace_tab(self, index: int, platform_name: str):
+    def _replace_tab(self, index: int, platform_name: str, data: dict | None = None):
         """Reconstruye la pestaña con los datos actuales de la DB."""
-        data = DataManager().collect_platform_data(platform_name)
+        if data is None:
+            data = DataManager().collect_platform_data(platform_name, with_icons=False)
         tab = PlatformTab(platform_name)
         tab.fill_games(data["grouped"])
         old_tab = self.tab_widget.widget(index)
@@ -1318,6 +1569,8 @@ class MainWindow(QMainWindow):
         self.tab_widget.setCurrentIndex(index)
 
     def _open_properties(self, index: int):
+        if self._scanning:
+            return
         platform_name = self.tab_widget.tabText(index)
         dlg = PlatformPropertiesDialog(self, platform_name)
         dlg.exec()
@@ -1327,9 +1580,24 @@ class MainWindow(QMainWindow):
             self._replace_tab(index, dlg.platform_name)
 
     def _reload_tab(self, index: int):
+        if self._scanning:
+            return
         platform_name = self.tab_widget.tabText(index)
-        self.file_manager.scan_for_games(platform_name)
-        self._replace_tab(index, platform_name)
+        before = len(store.list_games(platform_name))
+        folders = len(store.list_folders(platform_name))
+
+        def job(_report, _cancelled):
+            self.file_manager.scan_for_games(platform_name)
+            return DataManager().collect_platform_data(platform_name, with_icons=False)
+
+        def done(data: dict) -> None:
+            index = self._tab_index(platform_name)
+            if index >= 0:  # si la borraron mientras tanto, no hay nada que mostrar
+                self._replace_tab(index, platform_name, data)
+            self.scan_status.finish(_new_games_text(len(data["grouped"]) - before))
+
+        what = f"{platform_name}  ·  {folders} carpeta{'s' if folders != 1 else ''}"
+        self._scan(what, job, done)
 
 
 # ===========================================================================
@@ -1390,6 +1658,7 @@ class PlatformPropertiesDialog(CloseOnClickOutside, QDialog):
         self.folder_list.itemDoubleClicked.connect(lambda _: self._open_folder())
         dirs_layout.addWidget(self.folder_list)
         buttons = QHBoxLayout()
+        self._buttons: list[QPushButton] = []
         for text, slot, style in (
             ("+  Agregar", self._add_folder, ""),
             ("Abrir", self._open_folder, ""),
@@ -1399,8 +1668,12 @@ class PlatformPropertiesDialog(CloseOnClickOutside, QDialog):
             btn.setObjectName(style)
             btn.clicked.connect(slot)
             buttons.addWidget(btn)
+            self._buttons.append(btn)
         buttons.addStretch()
+        self.scan_status = ScanStatus()
+        buttons.addWidget(self.scan_status)
         dirs_layout.addLayout(buttons)
+        self._scanning = False
         tabs.addTab(dirs, "Directorios")
 
         # Nombre
@@ -1410,6 +1683,7 @@ class PlatformPropertiesDialog(CloseOnClickOutside, QDialog):
         save = QPushButton("Guardar")
         save.setObjectName("btnPrimary")
         save.clicked.connect(self._rename)
+        self._buttons.append(save)
         name_layout.addWidget(self.name_edit)
         name_layout.addWidget(save)
         tabs.addTab(name, "Nombre")
@@ -1426,10 +1700,42 @@ class PlatformPropertiesDialog(CloseOnClickOutside, QDialog):
 
     def _add_folder(self):
         folder = QFileDialog.getExistingDirectory(self, "Agregar carpeta de juegos", "")
-        if folder:
-            self.file_manager.add_folder(self.platform_name, folder)
-            self.changed = True
-            self._load_folders()
+        if not folder:
+            return
+        platform_name = self.platform_name
+        before = len(store.list_games(platform_name))
+        self._set_scanning(True)
+        self.scan_status.start(_short_path(folder))
+
+        def job(_report, _cancelled):
+            self.file_manager.add_folder(platform_name, folder)
+            return len(store.list_games(platform_name)) - before
+
+        def failed() -> None:
+            self._set_scanning(False)
+            self.scan_status.finish("✗ no se pudo escanear (ver el log)")
+
+        task = BackgroundTask(job)
+        task.done.connect(self._on_folder_added)
+        task.failed.connect(failed)
+        task.start()
+
+    def _on_folder_added(self, added: int) -> None:
+        self._set_scanning(False)
+        self.changed = True
+        self._load_folders()
+        self.scan_status.finish(_new_games_text(added))
+
+    def _set_scanning(self, scanning: bool) -> None:
+        """Mientras escanea no se puede cerrar ni tocar nada: al cerrar se reconstruye
+        la pestaña, y tiene que ser con los juegos ya guardados."""
+        self._scanning = scanning
+        for btn in self._buttons:
+            btn.setEnabled(not scanning)
+
+    def done(self, result: int) -> None:  # Esc, la X y el click afuera pasan por acá
+        if not self._scanning:
+            super().done(result)
 
     def _remove_folder(self):
         folder = self._selected_folder()
@@ -1517,35 +1823,6 @@ class NotesDialog(QDialog):
         dlg = cls(parent, game_name, notes)
         dlg.exec()
         return dlg.editor.toPlainText()
-
-
-# Worker: carga todas las plataformas guardadas en un hilo separado
-class ReloadWorker(QObject):
-    finished = Signal(list)  # emite all_data cuando termina
-    progress = Signal(str)  # emite mensajes de estado opcionales
-
-    def run(self):
-        all_data = []
-        for platform_name in store.list_platforms():
-            self.progress.emit(f"Cargando {platform_name}...")
-            data = DataManager().collect_platform_data(platform_name)
-            all_data.append(data)
-
-        self.finished.emit(all_data)
-
-
-def reload_with_thread(ui, on_callback):
-    ui.worker_thread = QThread()
-    ui.worker = ReloadWorker()
-    ui.worker.moveToThread(ui.worker_thread)
-
-    ui.worker_thread.started.connect(ui.worker.run)
-    ui.worker.finished.connect(on_callback)
-    ui.worker.finished.connect(ui.worker_thread.quit)
-    ui.worker.finished.connect(ui.worker.deleteLater)
-    ui.worker_thread.finished.connect(ui.worker_thread.deleteLater)
-
-    ui.worker_thread.start()
 
 
 # Entry point

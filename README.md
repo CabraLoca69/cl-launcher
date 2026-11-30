@@ -37,20 +37,25 @@ La interfaz vieja (Tk, `--tk`) se eliminó; la última versión que la incluye e
 ### 1. Agregar una plataforma
 Botón **"+ Plataforma"** → te pide un nombre y un directorio.
 
-Deberías seleccionar la carpeta **raíz** donde están tus programas. Por ejemplo, si quisieras agregar Steam (no es realmente el caso de uso pensado para esto, pero se puede), seleccionarías:
+Deberías seleccionar la carpeta **raíz** donde están tus programas. El launcher busca los ejecutables en segundo plano (la ventana sigue respondiendo; arriba a la derecha se ve qué está escaneando y cuántos juegos encontró). Saltea instaladores, desinstaladores y redistribuibles, pero en carpetas genéricas puede traer algún ejecutable que no es un juego: se quita de la lista y no vuelve a aparecer a menos que agregues de nuevo la carpeta.
+
+**Bibliotecas de Steam:** si la carpeta es (o está dentro de) una biblioteca de Steam, no se recorren los archivos: se leen los `appmanifest_*.acf` que escribe Steam. Cada juego aparece con su nombre de la tienda, su ejecutable principal y su **Steam ID**, sin herramientas (Proton, Steam Linux Runtime, redistribuibles). Sirve elegir cualquiera de estos niveles:
 
 ```
-steam/steamapps/common/
+<biblioteca>/                       todos los juegos de la biblioteca
+<biblioteca>/steamapps/
+<biblioteca>/steamapps/common/
+<biblioteca>/steamapps/common/Juego/  solo ese juego
 ```
 
-El launcher automáticamente busca y muestra todos los ejecutables encontrados. Puede tardar un poco dependiendo de cuántos haya, y puede traer cosas que no son lo que buscás (filtra solo por extensión). Esos se pueden eliminar de la lista y no se vuelven a traer a menos que reescanees el directorio.
+Por ahora cada biblioteca (cada disco) se agrega por separado: elegir la carpeta de instalación de Steam (`~/.local/share/Steam`) solo trae lo que haya en esa biblioteca.
 
 A partir de ahí, cada vez que entrés vas a tener la plataforma (con el nombre que hayas puesto) y los programas que hayas decidido dejar.
 
 ### 2. Gestionar programas y plataformas
 Botón **"+ Agregar juego"** debajo de la lista (o click derecho en un espacio vacío → **"Agregar juego"**).
 
-Desde el menú de un juego podés jugarlo, quitarlo, marcarlo como favorito, crear accesos directos o cambiar su ejecutable. Con el juego seleccionado, **Enter** lo lanza y **Supr** lo quita (pide confirmación).
+Desde el menú de un juego podés jugarlo, quitarlo, marcarlo como favorito, crear accesos directos, cambiar su ejecutable o cargarle el Steam ID (los de una biblioteca de Steam ya lo traen; se ve como `STEAM · 892970` en la tarjeta del juego). Con el juego seleccionado, **Enter** lo lanza y **Supr** lo quita (pide confirmación).
 
 Con click derecho sobre la pestaña de la plataforma:
 - **Propiedades**: lista de directorios (agregar, quitar, abrir en el explorador) y renombrar la plataforma

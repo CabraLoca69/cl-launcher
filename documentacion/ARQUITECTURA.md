@@ -57,9 +57,11 @@ Todo lo que toca **persistencia**: base de datos local y sincronización en la n
 La capa de **lógica de negocio**: es el "backend" real del launcher, entre la UI y los datos/SO.
 
 - **`data_manager.py`** — arma los datos que muestra la UI y maneja favoritos (habla con `data_access/store.py`).
-- **`file_manager.py`** — backend de manejo de programas (escaneo de directorios, altas/bajas de ejecutables).
+- **`file_manager.py`** — backend de manejo de programas (escaneo de directorios, altas/bajas de ejecutables). Buscar (`find_games`, no toca la DB) está separado de guardar (una transacción por carpeta), así la UI puede buscar en otro hilo.
+- **`steam_library.py`** — reconoce bibliotecas de Steam y saca los juegos de los `appmanifest_*.acf` (nombre, exe principal y Steam ID) en vez de recorrer archivos.
+- **`to_skip.py`** — lo que el escaneo no recorre ni agrega (redistribuibles, instaladores...). Lo usan `file_manager` y `steam_library` sin importarse entre ellos.
 - **`games_launcher.py`** — backend del lanzamiento de juegos/programas.
-- **`safe_threading`** — se encarga de lanzar hilos (para no bloquear la UI, ej. durante escaneos largos).
+- **`safe_threading`** — se encarga de lanzar hilos para el backend (ej. la partida de un juego). En la UI, los escaneos y los íconos van con `BackgroundTask` (`qt_interface.py`), que devuelve el resultado en el hilo de Qt.
 - **`db_qwatcher.py`** — vigila (con un timer de Qt) si terminó un juego que corre en otro proceso.
 - **`icon_utils.py`** — convierte `.ico` → `.png` (lo usan `qicon_utils.py` e `icons_handler.py`).
 - **`qicon_utils.py`** — carga íconos como `QIcon`.

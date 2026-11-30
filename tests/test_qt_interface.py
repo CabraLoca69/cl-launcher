@@ -1,4 +1,6 @@
 import os
+import threading
+import time
 
 import pytest
 from PySide6.QtWidgets import QApplication, QMessageBox
@@ -264,3 +266,192 @@ def test_switching_games_fades_in_and_cleans_up(store, bus, no_icons, app):
 
     tab._on_game_clicked(tab._find_item_by_name("a"), 0)  # mismo juego: sin animación
     assert tab.detail_panel.graphicsEffect() is None
+
+
+# ---------------- tareas en segundo plano (escaneo e íconos) ----------------
+def _wait(condition, timeout: float = 5.0) -> None:
+    """Procesa eventos hasta que se cumpla `condition` (las tareas corren en otro hilo)."""
+    end = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < end, "la tarea en segundo plano no terminó"
+        QApplication.processEvents()
+        time.sleep(0.005)
+
+
+def _exe(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x")
+    os.chmod(path, 0o755)
+    return path
+
+
+def test_background_task_delivers_result_and_progress_in_the_ui_thread(app):
+    seen, results = [], []
+
+    def job(report, cancelled):
+        report(threading.get_ident())
+        return threading.get_ident()
+
+    task = qt_interface.BackgroundTask(job)
+    task.progress.connect(lambda tid: seen.append((tid, threading.get_ident())))
+    task.done.connect(lambda tid: results.append((tid, threading.get_ident())))
+    task.start()
+    _wait(lambda: results)
+
+    worker_tid, ui_tid = results[0]
+    assert worker_tid != ui_tid == threading.get_ident()  # corrió en otro hilo
+    assert seen == [(worker_tid, ui_tid)]  # y avisó en el de la UI
+
+
+def test_background_task_reports_failure(app, caplog):
+    failed = []
+
+    def job(report, cancelled):
+        raise OSError("disco desconectado")
+
+    task = qt_interface.BackgroundTask(job)
+    task.failed.connect(lambda: failed.append(True))
+    task.start()
+    _wait(lambda: failed)
+    assert "disco desconectado" in caplog.text
+
+
+def test_background_task_cancel(app):
+    started, finished = threading.Event(), []
+
+    def job(report, cancelled):
+        started.set()
+        while not cancelled():
+            time.sleep(0.001)
+        return "cortado"
+
+    task = qt_interface.BackgroundTask(job)
+    task.done.connect(finished.append)
+    task.start()
+    assert started.wait(2)
+    task.cancel()
+    _wait(lambda: finished)
+    assert finished == ["cortado"]
+
+
+def test_icons_load_in_the_background(store, bus, no_icons):
+    store.add_platform("steam")
+    store.add_game("steam", "a", "/sin_icono/a")
+    tab = qt_interface.PlatformTab("steam")
+    data = qt_interface.DataManager().collect_platform_data("steam", with_icons=False)
+
+    tab.fill_games(data["grouped"])
+    item = tab._find_item_by_name("a")
+    tab.games_tree.setCurrentItem(item)
+    tab._on_game_clicked(item, 0)  # se abre el detalle antes de que llegue el ícono
+
+    _wait(lambda: not item.icon(0).isNull())
+    assert "/sin_icono/a" in qt_interface._ICONS
+    assert not tab.detail_panel._icon.isNull()  # el detalle abierto también lo recibe
+
+
+def test_icons_stop_loading_when_cancelled(store, bus, no_icons, monkeypatch):
+    """Al reconstruir o borrar la pestaña, el hilo de íconos deja de trabajar."""
+    calls = []
+
+    def slow_icon(self, path):
+        calls.append(path)
+        time.sleep(0.01)
+        return os.path.join(qt_interface.ICONS, "no_icon.ico")
+
+    monkeypatch.setattr(qt_interface.DataManager, "game_icon", slow_icon)
+    store.add_platform("steam")
+    for i in range(100):
+        store.add_game("steam", f"g{i}", f"/lento/g{i}")
+    tab = qt_interface.PlatformTab("steam")
+    tab.fill_games(
+        qt_interface.DataManager().collect_platform_data("steam", with_icons=False)[
+            "grouped"
+        ]
+    )
+    finished = []
+    tab._icons_task.done.connect(finished.append)
+    _wait(lambda: calls)
+    tab._icons_task.cancel()
+    _wait(lambda: finished)
+    assert len(calls) < 100
+
+
+def test_add_platform_scans_in_the_background(
+    store, bus, no_icons, tmp_path, monkeypatch
+):
+    _exe(tmp_path / "juegos" / "Hollow" / "Hollow.exe")
+    monkeypatch.setattr(
+        qt_interface,
+        "ask_platform_folder",
+        lambda _win: ("nueva", str(tmp_path / "juegos")),
+    )
+    win = qt_interface.MainWindow()
+
+    win.add_platform()
+    assert win._scanning and not win.btn_add_platform.isEnabled()
+    assert win.scan_status.label.text().startswith("$ scan")
+    win.add_platform()  # mientras escanea no arranca otro
+
+    _wait(lambda: not win._scanning)
+    assert win.tab_widget.tabText(win.tab_widget.currentIndex()) == "nueva"
+    assert win.btn_add_platform.isEnabled()
+    assert win.scan_status.label.text() == "✓ 1 juego  ·  nueva"
+    assert [g.name for g in store.list_games("nueva")] == ["Hollow"]
+
+
+def test_reload_tab_reports_new_games(store, bus, no_icons, tmp_path):
+    folder = tmp_path / "juegos"
+    _exe(folder / "a.exe")
+    win = qt_interface.MainWindow()
+    win.file_manager.add_platform("steam", str(folder))
+    win._on_reload_finished(
+        [qt_interface.DataManager().collect_platform_data("steam", with_icons=False)]
+    )
+    _exe(folder / "b.exe")
+    _exe(folder / "c.exe")
+
+    win._reload_tab(0)
+    _wait(lambda: not win._scanning)
+
+    assert win.scan_status.label.text() == "✓ 2 juegos nuevos"
+    assert sorted(_names(win.tab_widget.widget(0))) == ["a", "b", "c"]
+
+
+def test_properties_dialog_scans_new_folder_without_closing(
+    store, bus, no_icons, tmp_path, monkeypatch
+):
+    _exe(tmp_path / "otra" / "x.exe")
+    store.add_platform("steam")
+    dlg = qt_interface.PlatformPropertiesDialog(None, "steam")
+    monkeypatch.setattr(
+        qt_interface.QFileDialog,
+        "getExistingDirectory",
+        lambda *a, **k: str(tmp_path / "otra"),
+    )
+
+    dlg.show()
+    dlg._add_folder()
+    dlg.done(0)  # Esc, la X o un click afuera mientras escanea: no cierra
+    dlg.close()
+    assert dlg.isVisible()
+
+    _wait(lambda: not dlg._scanning)
+    dlg.close()
+    assert not dlg.isVisible()
+    assert dlg.changed
+    assert dlg.scan_status.label.text() == "✓ 1 juego nuevo"
+    assert store.list_folders("steam") == [str(tmp_path / "otra")]
+
+
+def test_detail_panel_shows_steam_id(store, bus, no_icons):
+    tab = _tab(store)
+    tab.detail_panel.show_game("a")
+    assert tab.detail_panel.steam_tag.isHidden()
+
+    tab._set_steam_id("a", "892970")
+    assert not tab.detail_panel.steam_tag.isHidden()
+    assert tab.detail_panel.steam_tag.text() == "Steam  ·  892970"
+
+    tab.detail_panel.show_game("b")
+    assert tab.detail_panel.steam_tag.isHidden()

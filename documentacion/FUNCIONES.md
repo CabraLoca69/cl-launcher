@@ -29,7 +29,7 @@ Convención: `archivo.py :: Clase.metodo(args)` — descripción corta. Los mét
 - `Game` / `Session` — dataclasses que devuelven las consultas.
 - Settings: `get_setting(key, default)`, `set_setting(key, value)`.
 - Plataformas: `list_platforms()` (visibles, en orden de pestañas), `add_platform(name)` (crea o vuelve a mostrar), `rename_platform(old, new)`, `reorder_platforms(names)`, `hide_platform(name)`, `list_folders(platform)`, `add_folder(platform, path)`, `remove_folder(platform, path)`.
-- Juegos: `list_games(platform)` (visibles, por último jugado y nombre), `get_game(platform, name)`, `find_game(name)` (primera coincidencia visible, para `--launch` sin plataforma), `add_game(platform, name, path)`, `upsert_game(platform, name, path, revive)` (escaneo), `hide_game`, `set_game_path`, `set_favorite`, `set_steam_appid`, `set_notes`, `list_favorites(platform)`, `has_running_games(platform)`. `upsert_game` reutiliza un juego con la misma ruta aunque tenga otro nombre, y no vuelve a mostrar un juego oculto salvo con `revive=True`.
+- Juegos: `list_games(platform)` (visibles, por último jugado y nombre), `get_game(platform, name)`, `find_game(name)` (primera coincidencia visible, para `--launch` sin plataforma), `add_game(platform, name, path)`, `upsert_game(platform, name, path, revive)` (escaneo), `upsert_games(platform, games, revive)` (varios `(nombre, ruta)` en una transacción), `hide_game`, `set_game_path`, `set_favorite`, `set_steam_appid`, `set_steam_appids(platform, {ruta: appid})` (escaneo de Steam; no pisa uno ya cargado), `set_notes`, `list_favorites(platform)`, `has_running_games(platform)`. `upsert_game` reutiliza un juego con la misma ruta aunque tenga otro nombre, y no vuelve a mostrar un juego oculto salvo con `revive=True`.
 - Sesiones: `start_session(game_id, machine_id, pid)`, `update_session(session_id, duration_s)`, `end_session(session_id, duration_s)`, `open_sessions()` (juegos corriendo en esta PC), `open_session_for(platform, game)`, `close_orphan_sessions(is_alive)` (`is_alive` recibe la `Session`), `recent_sessions(platform, game, limit)`, `total_seconds(platform, game)`.
 - `compact_months(machine_id, today)` — resume en una fila por mes las partidas terminadas de meses cerrados (solo las de esta PC), anotando en `covers` qué ids reemplaza.
 - Cloud: `export_sessions()` (todas, identificadas por nombre) e `import_sessions(sessions)` (todo o nada, idempotente por uuid; un resumen borra exactamente las partidas de su `covers`).
@@ -61,7 +61,8 @@ Convención: `archivo.py :: Clase.metodo(args)` — descripción corta. Los mét
 ## `/helpers` — lógica de negocio
 
 **`data_manager.py :: DataManager`**
-- `collect_platform_data(self, platform_name)` — juegos visibles de una plataforma con su ícono, para la UI.
+- `collect_platform_data(self, platform_name, with_icons=True)` — juegos visibles de una plataforma, para la UI. Con `with_icons=False` no extrae íconos (rápido); la UI los pide después en otro hilo.
+- `game_icon(self, path)` — ícono de un juego (del exe o del cache), o el genérico.
 - `toggle_favorite(self, platform_name, game_name, limit)` — marca/desmarca favorito, respetando un límite máximo.
 
 **`db_qwatcher.py :: RunningGameWatcher`**
@@ -77,6 +78,17 @@ Convención: `archivo.py :: Clase.metodo(args)` — descripción corta. Los mét
 - `rename_platform(self, old_name, new_name)` — renombra (falla si ya existe el nombre nuevo).
 - `scan_for_games(self, platform_name)` — escanea los directorios y agrega juegos nuevos; los que el usuario borró siguen ocultos.
 - `remove_game_icon(self, game_path)` — borra el ícono cacheado de un juego (nombrado con `icon_cache_name`).
+- `_scan_folder(self, platform_name, folder, revive)` — busca primero (sin tocar la DB) y guarda todo en una transacción: juegos y Steam IDs.
+- `find_games(folder)` — (suelta) `FoundGame(name, path, steam_appid)` de la carpeta: por manifiestos si está en una biblioteca de Steam, si no `_walk_games` (recorrido podando `to_skip.IGNORE_DIRS`).
+
+**`steam_library.py`** — bibliotecas de Steam, funciones puras.
+- `STEAM_TOOLS` — appids que no son juegos (redistribuibles, Steam Linux Runtime). Proton se reconoce por el `installdir`.
+- `find_steamapps(folder)` — el `steamapps` de la biblioteca (hija, la carpeta misma o un ancestro), o `None`.
+- `read_manifests(steamapps)` — `SteamApp(appid, name, installdir)` de cada `appmanifest_*.acf`; los rotos se saltean con un warning.
+- `main_executable(game_dir, app_name, detector)` — el exe del juego: el que se llama como el juego; si no, el menos profundo y, empatados, el más grande.
+- `find_games(steamapps, folder, detector)` — `(nombre, ruta, appid)` de los juegos instalados dentro de la carpeta elegida.
+
+**`to_skip.py`** — lo que el escaneo saltea: `IGNORE_KEYWORDS` (palabras en el nombre del exe), `IGNORE_DIRS` (carpetas que no se recorren) y `keyword(name)`.
 
 **`games_launcher.py`**
 - `is_session_alive(session)` — (suelta) chequea si el proceso de una sesión sigue vivo, no es zombie y no es un PID reusado (arrancó antes que la sesión).
@@ -174,18 +186,19 @@ Patrón repetido en casi todos estos archivos: una clase base/interfaz + una imp
 **`qt_interface.py`**
 - **`SessionsBar`** — barra inferior con los juegos corriendo y su tiempo.
 - **`FavoritesPanel`**: `refresh(self)`, `_build_row(self, game_name, path)`, `_launch(self, game_name)`.
-- **`GameDetailPanel`**: `show_game(self, game_name, icon)`, `_refresh_if_running(self)` (timer: refresca horas y sesiones mientras el juego corre), `_populate_sessions(self, sessions)`, `_build_session_row(self, index, session)`, `_launch_game(self)`, `_open_notes(self)`, `_toggle_favorites(self)`, `_show_props_menu(self)`.
+- **`GameDetailPanel`**: `show_game(self, game_name, icon)`, `set_icon(self, icon)`, `sync_steam_id(self)` (etiqueta `STEAM · appid`), `_refresh_if_running(self)` (timer: refresca horas y sesiones mientras el juego corre), `_populate_sessions(self, sessions)`, `_build_session_row(self, index, session)`, `_launch_game(self)`, `_open_notes(self)`, `_toggle_favorites(self)`, `_show_props_menu(self)`.
 - **`ClearableTreeWidget`** — árbol que se deselecciona al hacer click en vacío.
-- **`PlatformTab`**: `_build_sidebar`, `_on_game_clicked/_on_game_double_clicked/_on_game_right_click`, `show_game_menu`, `update_on_close` (reordena la lista y refresca favoritos), `refresh_games`, `_show_panel` (favoritos/detalle con fundido), `_launch_selected` (Enter), `_confirm_remove_selected` (Supr), `toggle_favorite`, `fill_games`, `_add_game_item`, `_delete_selected_item`, `_filter_games`, `_find_item_by_name`, `launch_game`, `confirm_remove` + `_on_confirm`, `add_exe`, `change_game_directory`, `ask_steam_id`, `_game_path`, `gotofolder`, `create_direct_access`, `create_start_menu_shortcut`.
+- **`PlatformTab`**: `_build_sidebar`, `_on_game_clicked/_on_game_double_clicked/_on_game_right_click`, `show_game_menu`, `update_on_close` (reordena la lista y refresca favoritos), `refresh_games`, `_load_missing_icons` + `_on_icon_loaded` (íconos en otro hilo; se guardan en `_ICONS`, compartido por las pestañas), `_show_panel` (favoritos/detalle con fundido), `_launch_selected` (Enter), `_confirm_remove_selected` (Supr), `toggle_favorite`, `fill_games`, `_add_game_item`, `_delete_selected_item`, `_filter_games`, `_find_item_by_name`, `launch_game`, `confirm_remove` + `_on_confirm`, `add_exe`, `change_game_directory`, `ask_steam_id`, `_game_path`, `gotofolder`, `create_direct_access`, `create_start_menu_shortcut`.
 - `fade_in(widget)` — fundido al mostrar un panel (`FADE_MS`). `apply_theme(theme_id)` — aplica un tema a toda la app.
 - **`SettingsWindow`** (Configuración: cloud, "varios juegos a la vez" y tema; se cierra con click afuera): `_change_theme`, `_build_ui`, `_toggle_clouding`, `_change_account`, `_confirm`, `_recall_token` (+ `worker()` interna), `_on_login_finished`, `_get_account_info`.
-- **`MainWindow`**: `_start_reload`, `_on_reload_finished` (restaura la última pestaña), `_remember_tab`, `_refresh_all_tabs` (tras el merge de la nube al abrir), `_add_platform_tab`, `_build_header`, `update_title_label`, `add_platform`, `_open_settings`, `_on_tab_close_requested`, `_remove_tab`, `_on_tab_context_menu`, `_save_tab_order`, `_replace_tab`, `_open_properties`, `_reload_tab`.
-- **`PlatformPropertiesDialog`**: directorios (`_add_folder`, `_remove_folder`, `_open_folder`) y `_rename`; `changed` indica si hay que reconstruir la pestaña.
+- **`MainWindow`**: `_start_reload` (en otro hilo, sin íconos), `_on_reload_finished` (restaura la última pestaña), `_scan` (escaneo en otro hilo; mientras tanto no arranca otro), `_tab_index`, `_remember_tab`, `_refresh_all_tabs` (tras el merge de la nube al abrir), `_add_platform_tab`, `_build_header`, `update_title_label`, `add_platform`, `_open_settings`, `_on_tab_close_requested`, `_remove_tab`, `_on_tab_context_menu`, `_save_tab_order`, `_replace_tab`, `_open_properties`, `_reload_tab`.
+- **`PlatformPropertiesDialog`**: directorios (`_add_folder` escanea en otro hilo y no deja cerrar el diálogo hasta terminar, `_remove_folder`, `_open_folder`) y `_rename`; `changed` indica si hay que reconstruir la pestaña.
 - `_exe_filter()` — filtro del diálogo de ejecutables (en Linux, "Todos los archivos" primero).
 - `ask_platform_folder(window)` — diálogo de nombre + carpeta al agregar plataforma.
 - `_session_label(session)` — texto de una fila del historial (partida, resumen mensual o legacy).
 - **`NotesDialog`**: `ask(parent, game_name, notes)` — editor de notas; devuelve el texto al cerrar (se guarda siempre).
-- **`ReloadWorker`**: `run(self)` + helper suelto `reload_with_thread(ui, on_callback)`.
+- **`BackgroundTask`** — corre `job(report, cancelled)` en un `QThread`; `done`, `progress` y `failed` llegan en el hilo de la UI. `cancel()` le pide al job que corte. La usan la carga inicial, los escaneos y los íconos.
+- **`ScanStatus`** — línea de consola del escaneo (`$ scan …` con el rombo, después `✓ N juegos nuevos`), en el header y en Propiedades.
 - **`QtLauncherUI`**: `launch_ui()` — entry point de esta interfaz.
 
 **`qt_menus_renderer.py`** — `QtMenuRenderer.build(self, menu, options)`: arma el menú a partir de opciones genéricas.
