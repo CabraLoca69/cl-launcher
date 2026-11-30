@@ -405,3 +405,53 @@ def test_opening_db_from_older_schema_adds_missing_columns(tmp_path):
     st.end_session(sid, 60)
     assert st.total_seconds("p", "a") == 60
     assert st.recent_sessions("p", "a")[0].covers == []
+
+
+# ---------------- upsert_games (escaneo en lote) ----------------
+def test_upsert_games_adds_all(st):
+    st.upsert_games("p", [("a", "/g/a"), ("b", "/g/b")])
+    assert {g.name: g.path for g in st.list_games("p")} == {"a": "/g/a", "b": "/g/b"}
+
+
+def test_upsert_games_empty_list_does_nothing(st):
+    st.upsert_games("p", [])
+    assert st.list_games("p") == []
+
+
+def test_upsert_games_uses_a_single_transaction(st):
+    """Todo el lote en un solo commit, no uno por juego (eso es lo lento)."""
+    statements: list[str] = []
+    st.conn.set_trace_callback(statements.append)
+    st.upsert_games("p", [(n, f"/g/{n}") for n in "abcde"])
+    st.conn.set_trace_callback(None)
+    commits = [s for s in statements if s.split()[0].upper() == "COMMIT"]
+    assert len(commits) == 1
+
+
+def test_upsert_games_is_all_or_nothing(st, monkeypatch):
+    real = st.upsert_game
+    calls = []
+
+    def fail_on_second(platform, name, path, revive=False):
+        calls.append(name)
+        if len(calls) == 2:
+            raise RuntimeError("disco lleno")
+        real(platform, name, path, revive)
+
+    monkeypatch.setattr(st, "upsert_game", fail_on_second)
+    with pytest.raises(RuntimeError):
+        st.upsert_games("p", [("a", "/g/a"), ("b", "/g/b")])
+    assert st.list_games("p") == []
+
+
+def test_upsert_games_keeps_upsert_rules(st):
+    """Misma ruta = mismo juego; un juego oculto sigue oculto salvo con revive."""
+    st.add_game("p", "viejo", "/g/a")
+    st.add_game("p", "borrado", "/g/b")
+    st.hide_game("p", "borrado")
+
+    st.upsert_games("p", [("a", "/g/a"), ("b", "/g/b")])
+    assert [g.name for g in st.list_games("p")] == ["viejo"]
+
+    st.upsert_games("p", [("b", "/g/b")], revive=True)
+    assert sorted(g.name for g in st.list_games("p")) == ["borrado", "viejo"]

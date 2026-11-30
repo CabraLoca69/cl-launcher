@@ -4,6 +4,7 @@ import sys
 import pytest
 
 from data_access.datafiles import ICONS_CACHE_DIR
+from helpers import file_manager
 from helpers.file_manager import FileManager
 from helpers.icon_utils import icon_cache_name
 
@@ -122,3 +123,65 @@ def test_reload_does_not_bring_back_deleted_games(fm, store, tmp_path):
     fm.add_folder("lin", str(tmp_path / "otra"))
 
     assert [g.name for g in store.list_games("lin")] == ["b"]
+
+
+# ---------------- find_games: buscar sin guardar ----------------
+# Con `.exe` + bit de ejecución, los mismos archivos son juegos en Windows y en Linux.
+def _exe(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("")
+    os.chmod(path, 0o755)
+    return path
+
+
+def test_find_games_returns_name_and_path_without_touching_db(store, tmp_path):
+    exe = _exe(tmp_path / "Hollow" / "Hollow.exe")
+    assert file_manager.find_games(str(tmp_path)) == [("Hollow", str(exe))]
+    assert store.list_platforms() == []
+
+
+def test_find_games_missing_folder(tmp_path):
+    assert file_manager.find_games(str(tmp_path / "no_existe")) == []
+
+
+def test_find_games_skips_ignored_names(tmp_path):
+    _exe(tmp_path / "juego.exe")
+    _exe(tmp_path / "unins000.exe")
+    _exe(tmp_path / "setup.exe")
+    names = [name for name, _ in file_manager.find_games(str(tmp_path))]
+    assert names == ["juego"]
+
+
+@pytest.mark.parametrize(
+    "skipped",
+    [
+        "_CommonRedist/vcredist",
+        "compatdata/1145360/pfx/drive_c/windows",
+        "Workshop/content",
+        "shadercache",
+        ".git",
+    ],
+)
+def test_find_games_does_not_enter_skipped_dirs(tmp_path, skipped):
+    """Las carpetas de SKIP_DIRS se podan (sin importar mayúsculas), con todo su contenido."""
+    _exe(tmp_path / "juego" / "juego.exe")
+    _exe(tmp_path / "juego" / skipped / "basura.exe")
+    names = [name for name, _ in file_manager.find_games(str(tmp_path))]
+    assert names == ["juego"]
+
+
+def test_find_games_does_not_open_skipped_dirs(tmp_path, monkeypatch):
+    """Podar es no recorrerlas: os.walk no tiene que entrar a mirar adentro."""
+    _exe(tmp_path / "juego.exe")
+    _exe(tmp_path / "compatdata" / "x" / "y.exe")
+    visited = []
+    real_walk = os.walk
+
+    def spy_walk(top, *args, **kwargs):
+        for root, dirs, files in real_walk(top, *args, **kwargs):
+            visited.append(root)
+            yield root, dirs, files
+
+    monkeypatch.setattr(file_manager.os, "walk", spy_walk)
+    file_manager.find_games(str(tmp_path))
+    assert not any("compatdata" in root for root in visited)

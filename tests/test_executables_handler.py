@@ -1,4 +1,5 @@
 import os
+import sys
 
 import pytest
 
@@ -51,3 +52,28 @@ def test_windows_game_name(path, expected):
 )
 def test_unix_game_name(path, expected):
     assert UnixExecutableDetector().game_name(path) == expected
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="detección por bit de ejecución"
+)
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        # en NTFS/exFAT montados en Linux todo tiene el bit de ejecución
+        ("libfoo.so", False),
+        ("libSDL2-2.0.so.0", False),  # versión después del .so
+        ("data.pak", False),
+        ("README.TXT", False),  # sin importar mayúsculas
+        ("UnityPlayer.dll", False),
+        ("game", True),
+        ("Game.v2", True),
+        ("hollow_knight.x86_64", True),
+        ("start.sh", True),
+    ],
+)
+def test_unix_skips_files_that_are_never_the_game(tmp_path, name, expected):
+    f = tmp_path / name
+    f.write_text("")
+    os.chmod(f, 0o755)
+    assert UnixExecutableDetector().is_executable(str(f)) is expected

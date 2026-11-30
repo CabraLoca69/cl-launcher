@@ -1,6 +1,6 @@
 import os
 
-from interface_files.event_bus import QtEventBus
+from interface_files.event_bus import NullEventBus, QtEventBus
 
 
 class FailingUI:
@@ -52,3 +52,24 @@ def test_watcher_is_dropped_when_game_closes(store):
 
     bus._on_game_closed("steam", "a")
     assert bus._watchers == {}
+
+
+def test_unregister_ui_drops_only_that_platform():
+    bus = QtEventBus()
+    bus.ui_registry.update({"vieja": RecordingUI(), "otra": RecordingUI()})
+    bus.unregister_ui("vieja")
+    bus.unregister_ui("no_existe")  # no rompe
+    assert list(bus.ui_registry) == ["otra"]
+
+
+def test_closing_a_game_of_an_unregistered_platform_reaches_no_ui():
+    bus = QtEventBus()
+    ui = RecordingUI()
+    bus.ui_registry["vieja"] = ui
+    bus.unregister_ui("vieja")
+    bus.notify_game_closed("vieja", "a")
+    assert ui.calls == []
+
+
+def test_null_bus_has_unregister_ui():
+    NullEventBus().unregister_ui("steam")  # sin UI (--launch) no rompe
