@@ -427,6 +427,16 @@ class Store:
     def set_steam_appid(self, platform: str, name: str, appid: str | None) -> None:
         self._update_game(platform, name, "steam_appid", appid)
 
+    def set_steam_appids(self, platform: str, appids: dict[str, str]) -> None:
+        with self.transaction() as conn:
+            conn.executemany(
+                "UPDATE games SET steam_appid = ? WHERE"
+                " path = ? AND"
+                " platform_id = (SELECT id FROM platforms WHERE name = ?) AND"
+                " steam_appid IS NULL",
+                [(steamid, path, platform) for path, steamid in appids.items()],
+            )
+
     def set_notes(self, platform: str, name: str, notes: str) -> None:
         self._update_game(platform, name, "notes", notes)
 

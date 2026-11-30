@@ -1,0 +1,155 @@
+import logging
+import os
+import re
+from pathlib import Path
+from typing import NamedTuple
+
+from helpers import to_skip
+
+# --------- imports internos -------
+from platform_adapters.executables_handler import ExecutableDetector
+
+STEAM_TOOLS = {
+    "228980",
+    "1070560",
+    "1391110",
+    "1628350",
+}
+
+
+logger = logging.getLogger(__name__)
+
+
+class SteamApp(NamedTuple):
+    appid: str
+    name: str
+    installdir: str
+
+
+def _normalize(name: str) -> str:
+    return re.sub(r"[\s_-]", "", name).lower()
+
+
+def find_steamapps(folder: str) -> Path | None:
+    """busca donde esta steamapps, None si no encuentra"""
+    path = Path(folder)
+
+    # es un directorio?
+    if not path.is_dir():
+        return None
+
+    # estoy en la carpeta
+    if path.name.lower() == "steamapps":
+        return path
+
+    # busco para arriba
+    for d in path.parents:
+        if d.name.lower() == "steamapps":
+            return d
+
+    # si sigue, no lo encontro, busco para abajo
+    for f in path.iterdir():
+        if f.is_dir() and f.name.lower() == "steamapps":
+            return f
+
+    return None
+
+
+def read_manifests(steamapps: Path) -> list[SteamApp]:
+    """busca los manifest y se los pasa a la interna _, junta los que salen bien"""
+    apps = []
+    for file in steamapps.glob("appmanifest_*.acf"):
+        manifest = _read_manifest(file)
+        if manifest is not None:
+            apps.append(manifest)
+
+    return apps
+
+
+def _manifest_value(text: str, key: str) -> str | None:
+    """Valor de `"key"  "valor"`: el primero que aparece, que es el del bloque de arriba."""
+    match = re.search(rf'"{key}"\s+"([^"]*)"', text)
+    return match.group(1) if match else None
+
+
+def _read_manifest(path: Path) -> SteamApp | None:
+    """Lee un `appmanifest_*.acf`; None (y un warning) si está roto o incompleto."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        logger.warning("No se pudo leer %s: %s", path, e)
+        return None
+
+    appid = _manifest_value(text, "appid")
+    name = _manifest_value(text, "name")
+    installdir = _manifest_value(text, "installdir")
+    if not appid or not name or not installdir:
+        logger.warning("Manifiesto incompleto, se saltea: %s", path)
+        return None
+    return SteamApp(appid, name, installdir)
+
+
+def main_executable(
+    game_dir: Path, app_name: str, detector: ExecutableDetector
+) -> str | None:
+    """Ejecutable principal en la carpeta (juego)"""
+    mejor = None
+    # os.walk no rompe en rutas inexistentes, no da ninguna vuelta.
+    for root, dirs, files in os.walk(game_dir):
+        dirs[:] = [d for d in dirs if d.lower() not in to_skip.IGNORE_DIRS]
+        for file in files:
+            if to_skip.keyword(file):
+                continue
+            full_path = os.path.join(root, file)
+            if detector.is_executable(full_path):
+                # si encuentro el nombre normalizado corto antes
+                if _normalize(app_name) == _normalize(detector.game_name(file)):
+                    return full_path
+
+                profundidad = len(Path(full_path).relative_to(game_dir).parts)
+                # negado para que gane el mas grande con min.
+                tamaño = -os.path.getsize(full_path)
+
+                # guardo distancia relativa, tamaño, path absoluto del candidato encontrado
+                g = (profundidad, tamaño, full_path)
+
+                mejor = g if mejor is None else min(g, mejor)
+
+    # La ruta si encontre algo, si no None
+    return mejor[-1] if mejor else None
+
+
+def find_games(
+    steamapps: Path, folder: str, detector: ExecutableDetector
+) -> list[tuple[str, str, str]]:
+    selected_path = Path(folder)
+    found_games = []
+    for app in read_manifests(steamapps):
+        # si no es una herramienta
+        if app.appid in STEAM_TOOLS or app.installdir.startswith("Proton"):
+            continue
+
+        game_path = steamapps / "common" / app.installdir
+
+        # si estoy donde eligio el user, o uno de sus padres
+        if not (game_path == selected_path or selected_path in game_path.parents):
+            continue
+
+        # si existe
+        if not game_path.is_dir():
+            continue
+
+        # busco el ejecutable principal
+        main_exe = main_executable(game_path, app.name, detector)
+        if main_exe is None:
+            logger.info(
+                "No se encontro el ejecutable de %s en %r, ¿Existe el ejecutable?",
+                app.name,
+                game_path,
+            )
+            continue
+
+        # lo guardo
+        found_games.append((app.name, main_exe, app.appid))
+
+    return found_games

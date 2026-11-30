@@ -1,41 +1,22 @@
 import glob
 import logging
 import os
+from typing import NamedTuple
+
+from data_access.datafiles import ICONS_CACHE_DIR, store
 
 # --------- imports internos -------
-from data_access.datafiles import ICONS_CACHE_DIR, store
+from helpers import steam_library, to_skip
 from helpers.icon_utils import icon_cache_name
 from platform_adapters.platform_handler import PlatformHandler
 
 logger = logging.getLogger(__name__)
 
-IGNORE_KEYWORDS = (
-    "vc_redist",
-    "unins",
-    "setup",
-    "install",
-    "dxsetup",
-    "report",
-    "dotnet",
-    "readme",
-    "helper",
-    "support",
-    "launcher",
-    "win64",
-)
 
-SKIP_DIRS = {
-    "_commonredist",
-    "redist",
-    "__pycache__",
-    ".git",
-    "node_modules",
-    "shadercache",
-    "compatdata",  # prefijos de Proton: llenos de .exe de Windows
-    "downloading",
-    "temp",
-    "workshop",
-}
+class FoundGame(NamedTuple):
+    name: str
+    path: str
+    steam_appid: str | None = None
 
 
 class FileManager:
@@ -87,7 +68,13 @@ class FileManager:
             self._scan_folder(platform_name, folder, revive=False)
 
     def _scan_folder(self, platform_name: str, folder: str, revive: bool) -> None:
-        store.upsert_games(platform_name, find_games(folder), revive)
+        games = find_games(folder)
+        with store.transaction():
+            store.upsert_games(platform_name, [(g.name, g.path) for g in games], revive)
+            store.set_steam_appids(
+                platform_name,
+                {g.path: g.steam_appid for g in games if g.steam_appid is not None},
+            )
 
     def remove_game_icon(self, game_path: str) -> None:
         if not game_path:
@@ -100,19 +87,31 @@ class FileManager:
                 logger.warning("No se pudo eliminar %s: %s", icon_file, e)
 
 
-def find_games(folder: str) -> list[tuple[str, str]]:
-    """(nombre, ruta) de cada ejecutable de la carpeta"""
+def find_games(folder: str) -> list[FoundGame]:
+    steamapps = steam_library.find_steamapps(folder)
+    if steamapps is not None:
+        return [
+            FoundGame(*t)
+            for t in steam_library.find_games(
+                steamapps, folder, PlatformHandler().get("exedetect")
+            )
+        ]
+    return _walk_games(folder)
+
+
+def _walk_games(folder: str) -> list[FoundGame]:
+    """juegos encontrados en la carpeta (sin steam_appid)"""
     if not os.path.isdir(folder):
         return []
     detector = PlatformHandler().get("exedetect")
     found = []
     for root, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
+        dirs[:] = [d for d in dirs if d.lower() not in to_skip.IGNORE_DIRS]
         for file in files:
-            if any(k in file.lower() for k in IGNORE_KEYWORDS):
+            if to_skip.keyword(file):
                 continue
             full_path = os.path.join(root, file)
             if detector.is_executable(full_path):
-                found.append((detector.game_name(file), full_path))
+                found.append(FoundGame(detector.game_name(file), full_path))
 
     return found
