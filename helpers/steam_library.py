@@ -11,6 +11,7 @@ from platform_adapters.executables_handler import ExecutableDetector
 
 STEAM_TOOLS = {
     "228980",
+    "4183110",
     "1070560",
     "1391110",
     "1628350",
