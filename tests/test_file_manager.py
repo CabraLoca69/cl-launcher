@@ -134,9 +134,12 @@ def _exe(path):
     return path
 
 
-def test_find_games_returns_name_and_path_without_touching_db(store, tmp_path):
+def test_find_games_returns_found_games_without_touching_db(store, tmp_path):
     exe = _exe(tmp_path / "Hollow" / "Hollow.exe")
-    assert file_manager.find_games(str(tmp_path)) == [("Hollow", str(exe))]
+    games = file_manager.find_games(str(tmp_path))
+    assert games == [("Hollow", str(exe), None)]
+    game = games[0]  # FoundGame: también por nombre de campo
+    assert (game.name, game.path, game.steam_appid) == ("Hollow", str(exe), None)
     assert store.list_platforms() == []
 
 
@@ -148,7 +151,7 @@ def test_find_games_skips_ignored_names(tmp_path):
     _exe(tmp_path / "juego.exe")
     _exe(tmp_path / "unins000.exe")
     _exe(tmp_path / "setup.exe")
-    names = [name for name, _ in file_manager.find_games(str(tmp_path))]
+    names = [g.name for g in file_manager.find_games(str(tmp_path))]
     assert names == ["juego"]
 
 
@@ -166,7 +169,7 @@ def test_find_games_does_not_enter_skipped_dirs(tmp_path, skipped):
     """Las carpetas de SKIP_DIRS se podan (sin importar mayúsculas), con todo su contenido."""
     _exe(tmp_path / "juego" / "juego.exe")
     _exe(tmp_path / "juego" / skipped / "basura.exe")
-    names = [name for name, _ in file_manager.find_games(str(tmp_path))]
+    names = [g.name for g in file_manager.find_games(str(tmp_path))]
     assert names == ["juego"]
 
 
@@ -185,3 +188,53 @@ def test_find_games_does_not_open_skipped_dirs(tmp_path, monkeypatch):
     monkeypatch.setattr(file_manager.os, "walk", spy_walk)
     file_manager.find_games(str(tmp_path))
     assert not any("compatdata" in root for root in visited)
+
+
+# ---------------- bibliotecas de Steam ----------------
+def _steam_library(root):
+    """steamapps con Valheim y Satisfactory, y basura que el recorrido normal traería."""
+    steamapps = root / "steamapps"
+    for appid, name, exe in [
+        ("892970", "Valheim", "Valheim/valheim.exe"),
+        ("526870", "Satisfactory", "Satisfactory/FactoryGameSteam.exe"),
+    ]:
+        steamapps.mkdir(parents=True, exist_ok=True)
+        (steamapps / f"appmanifest_{appid}.acf").write_text(
+            f'"AppState"\n{{\n\t"appid"\t\t"{appid}"\n\t"name"\t\t"{name}"\n'
+            f'\t"installdir"\t\t"{exe.split("/")[0]}"\n}}\n'
+        )
+        _exe(steamapps / "common" / exe)
+    _exe(steamapps / "common" / "Valheim" / "UnityCrashHandler64.exe")
+    _exe(steamapps / "common" / "Proton 9.0" / "proton.exe")  # sin manifiesto
+    return steamapps
+
+
+def test_find_games_in_a_steam_library_uses_the_manifests(tmp_path):
+    steamapps = _steam_library(tmp_path)
+    games = file_manager.find_games(str(steamapps))
+    assert sorted(games) == [
+        ("Satisfactory", str(steamapps / "common/Satisfactory/FactoryGameSteam.exe"), "526870"),
+        ("Valheim", str(steamapps / "common/Valheim/valheim.exe"), "892970"),
+    ]  # fmt: skip
+
+
+def test_add_steam_library_saves_names_and_appids(fm, store, tmp_path):
+    steamapps = _steam_library(tmp_path)
+    fm.add_platform("steam", str(steamapps))
+    games = {g.name: g.steam_appid for g in store.list_games("steam")}
+    assert games == {"Satisfactory": "526870", "Valheim": "892970"}
+
+
+def test_rescan_steam_library_keeps_old_name_and_adds_appid(fm, store, tmp_path):
+    """Un juego que ya estaba (misma ruta, nombre del exe) conserva su nombre y horas."""
+    steamapps = _steam_library(tmp_path)
+    exe = str(steamapps / "common/Satisfactory/FactoryGameSteam.exe")
+    store.add_platform("steam")
+    store.add_folder("steam", str(steamapps))
+    store.add_game("steam", "FactoryGameSteam", exe)
+
+    fm.scan_for_games("steam")
+
+    game = store.get_game("steam", "FactoryGameSteam")
+    assert (game.path, game.steam_appid) == (exe, "526870")
+    assert store.get_game("steam", "Satisfactory") is None

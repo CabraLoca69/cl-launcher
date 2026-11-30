@@ -455,3 +455,51 @@ def test_upsert_games_keeps_upsert_rules(st):
 
     st.upsert_games("p", [("b", "/g/b")], revive=True)
     assert sorted(g.name for g in st.list_games("p")) == ["borrado", "viejo"]
+
+
+# ---------------- set_steam_appids (escaneo de bibliotecas de Steam) ----------------
+def test_set_steam_appids_by_path(st):
+    """Por ruta: un juego que ya existía con otro nombre igual recibe su ID."""
+    st.add_game("p", "FactoryGameSteam", "/s/common/Satisfactory/FactoryGameSteam.exe")
+    st.add_game("p", "Valheim", "/s/common/Valheim/valheim.exe")
+    st.set_steam_appids(
+        "p",
+        {
+            "/s/common/Satisfactory/FactoryGameSteam.exe": "526870",
+            "/s/common/Valheim/valheim.exe": "892970",
+        },
+    )
+    assert st.get_game("p", "FactoryGameSteam").steam_appid == "526870"
+    assert st.get_game("p", "Valheim").steam_appid == "892970"
+
+
+def test_set_steam_appids_does_not_overwrite_a_manual_one(st):
+    st.add_game("p", "a", "/g/a.exe")
+    st.set_steam_appid("p", "a", "111")  # cargado a mano
+    st.set_steam_appids("p", {"/g/a.exe": "999"})
+    assert st.get_game("p", "a").steam_appid == "111"
+
+
+def test_set_steam_appids_only_that_platform(st):
+    st.add_game("p", "a", "/g/a.exe")
+    st.add_game("otra", "a", "/g/a.exe")
+    st.set_steam_appids("p", {"/g/a.exe": "1"})
+    assert st.get_game("otra", "a").steam_appid is None
+
+
+def test_set_steam_appids_unknown_paths_and_empty(st):
+    st.add_game("p", "a", "/g/a.exe")
+    st.set_steam_appids("p", {})
+    st.set_steam_appids("p", {"/no/existe.exe": "1"})
+    st.set_steam_appids("no_existe", {"/g/a.exe": "1"})
+    assert st.get_game("p", "a").steam_appid is None
+
+
+def test_set_steam_appids_uses_a_single_transaction(st):
+    for n in "abc":
+        st.add_game("p", n, f"/g/{n}")
+    statements: list[str] = []
+    st.conn.set_trace_callback(statements.append)
+    st.set_steam_appids("p", {f"/g/{n}": n for n in "abc"})
+    st.conn.set_trace_callback(None)
+    assert [s for s in statements if s.split()[0].upper() == "COMMIT"] == ["COMMIT"]
