@@ -24,6 +24,19 @@ IGNORE_KEYWORDS = (
     "win64",
 )
 
+SKIP_DIRS = {
+    "_commonredist",
+    "redist",
+    "__pycache__",
+    ".git",
+    "node_modules",
+    "shadercache",
+    "compatdata",  # prefijos de Proton: llenos de .exe de Windows
+    "downloading",
+    "temp",
+    "workshop",
+}
+
 
 class FileManager:
     def add_platform(self, platform_name: str, folder: str) -> None:
@@ -74,19 +87,7 @@ class FileManager:
             self._scan_folder(platform_name, folder, revive=False)
 
     def _scan_folder(self, platform_name: str, folder: str, revive: bool) -> None:
-        if not os.path.isdir(folder):
-            return
-        detector = PlatformHandler().get("exedetect")
-        for root, _, files in os.walk(folder):
-            for file in files:
-                full_path = os.path.join(root, file)
-                if not detector.is_executable(full_path):
-                    continue
-                if any(k in file.lower() for k in IGNORE_KEYWORDS):
-                    continue
-                store.upsert_game(
-                    platform_name, detector.game_name(file), full_path, revive
-                )
+        store.upsert_games(platform_name, find_games(folder), revive)
 
     def remove_game_icon(self, game_path: str) -> None:
         if not game_path:
@@ -97,3 +98,21 @@ class FileManager:
                 os.remove(icon_file)
             except OSError as e:
                 logger.warning("No se pudo eliminar %s: %s", icon_file, e)
+
+
+def find_games(folder: str) -> list[tuple[str, str]]:
+    """(nombre, ruta) de cada ejecutable de la carpeta"""
+    if not os.path.isdir(folder):
+        return []
+    detector = PlatformHandler().get("exedetect")
+    found = []
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
+        for file in files:
+            if any(k in file.lower() for k in IGNORE_KEYWORDS):
+                continue
+            full_path = os.path.join(root, file)
+            if detector.is_executable(full_path):
+                found.append((detector.game_name(file), full_path))
+
+    return found

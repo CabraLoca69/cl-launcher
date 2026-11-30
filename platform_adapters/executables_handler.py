@@ -16,6 +16,26 @@ _UNIX_EXECUTABLE_SUFFIXES = {
     ".run",
     ".bin",
 }
+# Con el bit de ejecución pero nunca son el juego (en NTFS/exFAT todo lo tiene)
+_UNIX_NOT_GAME_SUFFIXES = {
+    ".so",
+    ".dll",
+    ".pak",
+    ".dat",
+    ".txt",
+    ".json",
+    ".xml",
+    ".ini",
+    ".cfg",
+    ".log",
+    ".png",
+    ".jpg",
+    ".ico",
+    ".py",
+    ".pdb",
+    ".md",
+    ".html",
+}
 
 
 class ExecutableDetector:
@@ -37,6 +57,9 @@ class WindowsExecutableDetector(ExecutableDetector):
 
 class UnixExecutableDetector(ExecutableDetector):
     def is_executable(self, path):
+        suffixes = {s.lower() for s in Path(path).suffixes}
+        if suffixes & _UNIX_NOT_GAME_SUFFIXES:
+            return False
         return os.path.isfile(path) and os.access(path, os.X_OK)
 
     def game_name(self, path: str) -> str:

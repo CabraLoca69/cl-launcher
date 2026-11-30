@@ -360,6 +360,14 @@ class Store:
             self._upsert_by_name(platform, name, path)
             return True
 
+    def upsert_games(
+        self, platform: str, games: Iterable[tuple[str, str]], revive: bool = False
+    ) -> None:
+        """Varios `upsert_game` (nombre, ruta) en una sola transacción: todo o nada."""
+        with self.transaction():
+            for name, path in games:
+                self.upsert_game(platform, name, path, revive)
+
     def upsert_game(
         self, platform: str, name: str, path: str, revive: bool = False
     ) -> None:

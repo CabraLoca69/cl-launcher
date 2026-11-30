@@ -8,19 +8,24 @@ FAVORITES_LIMIT = 6
 
 
 class DataManager:
-    def collect_platform_data(self, platform_name: str) -> dict:
-        """Juegos visibles de la plataforma con su ícono, en el orden de la lista."""
-        default_icon = os.path.join(ICONS, "no_icon.ico")
-        icons = PlatformHandler().get("icons")
+    def collect_platform_data(
+        self, platform_name: str, with_icons: bool = True
+    ) -> dict:
+        """Juegos visibles de la plataforma, en el orden de la lista."""
         games = [
             {
                 "name": g.name,
                 "path": g.path,
-                "icon": icons.get_icon(g.path) or default_icon,
+                "icon": self.game_icon(g.path) if with_icons else None,
             }
             for g in store.list_games(platform_name)
         ]
         return {"platform": platform_name, "grouped": games}
+
+    def game_icon(self, path: str) -> str:
+        """Icono de un juego, lo saca del exe (o de nuestro cache) o devuelve el generico (si no tenia)."""
+        icon = PlatformHandler().get("icons").get_icon(path)
+        return icon or os.path.join(ICONS, "no_icon.ico")
 
     def toggle_favorite(
         self, platform_name: str, game_name: str, limit: int = FAVORITES_LIMIT
