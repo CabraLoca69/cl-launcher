@@ -27,7 +27,8 @@ class QtEventBus(QObject):
         self.ui_registry[platform] = ui_instance
         self._watch_running(platform, ui_instance)
 
-    #Si cambiamos el nombre de una pestaña hay un watcher mirando algo que ya no existe. (quedan registradas la vieja y la nueva)
+    # Al renombrar una plataforma, la pestaña nueva se registra sola con el nombre nuevo;
+    # esto saca la entrada del nombre viejo, que apunta a la pestaña ya borrada.
     def unregister_ui(self, platform: str) -> None:
         self.ui_registry.pop(platform, None)
 
