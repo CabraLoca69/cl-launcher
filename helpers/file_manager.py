@@ -88,14 +88,10 @@ class FileManager:
         cancelled: Cancelled = lambda: False,
     ) -> None:
         """Busca juegos nuevos en todas las carpetas. Los que se borraron siguen ocultos."""
-        games_lists: list[list[FoundGame]] = []
         games: list[FoundGame] = []
+        folders= store.list_folders(platform_name)
 
-        for folder in store.list_folders(platform_name):
-            games_lists.append(find_games(folder, on_progress, cancelled))
-
-        for lists in games_lists:
-            games.extend(lists)
+        [games.extend(find_games(f, on_progress, cancelled)) for f in folders]
 
         if cancelled():
             return
