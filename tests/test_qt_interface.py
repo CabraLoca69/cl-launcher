@@ -651,3 +651,34 @@ def test_detail_panel_shows_steam_id(store, bus, no_icons):
 
     tab.detail_panel.show_game("b")
     assert tab.detail_panel.steam_tag.isHidden()
+
+
+def _session(kind, seconds):
+    from data_access.store import Session
+
+    started = "1970-01-01T00:00:00" if kind == "legacy" else "2026-12-01T10:00:00"
+    return Session("id", "steam", "a", "pc", kind, started, seconds, 1, None, None, [])
+
+
+def _bars(panel):
+    """(bloques llenos, bloques vacíos) de cada fila, None si no tiene barra."""
+    rows = panel.findChildren(qt_interface.QWidget, "sessionRow")
+    out = []
+    for row in rows:
+        full = row.findChildren(qt_interface.QLabel, "sessionBar")
+        off = row.findChildren(qt_interface.QLabel, "sessionBarOff")
+        out.append((len(full[0].text()), len(off[0].text())) if full else None)
+    return out
+
+
+def test_session_bars_ignore_legacy_and_never_look_empty(store, bus, no_icons):
+    panel = _tab(store).detail_panel
+    panel._populate_sessions(
+        [
+            _session("session", 3600),
+            _session("session", 60),  # 1/60 de la más larga: redondearía a 0
+            _session("session", 0),
+            _session("legacy", 1_000_000),  # no debe achicar a las reales
+        ]
+    )
+    assert _bars(panel) == [(16, 0), (1, 15), (0, 16), None]

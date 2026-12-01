@@ -800,14 +800,20 @@ class GameDetailPanel(QWidget):
             self.sessions_layout.insertWidget(0, empty)
             return
 
-        longest = max(s.duration_s for s in sessions) or 1
+        # Las legacy (cientos de horas importadas) no entran en la escala: aplastarían las reales.
+        real = [s.duration_s for s in sessions if s.kind != "legacy"]
+        longest = max(real, default=0) or 1
         for i, session in enumerate(
             sessions
         ):  # ya vienen de la más nueva a la más vieja
-            row = self._build_session_row(session, session.duration_s / longest)
+            fraction = (
+                None if session.kind == "legacy" else session.duration_s / longest
+            )
+            row = self._build_session_row(session, fraction)
             self.sessions_layout.insertWidget(i, row)
 
-    def _build_session_row(self, session: Session, fraction: float) -> QWidget:
+    def _build_session_row(self, session: Session, fraction: float | None) -> QWidget:
+        """Fila de una sesión; `fraction` None (horas legacy) va sin barra."""
         row = QWidget()
         row.setObjectName("sessionRow")
         layout = QHBoxLayout(row)
@@ -824,9 +830,12 @@ class GameDetailPanel(QWidget):
         bar_layout = QHBoxLayout(bar)
         bar_layout.setContentsMargins(0, 0, 0, 0)
         bar_layout.setSpacing(0)
-        for text, name in zip(
-            brand.progress_bar(fraction, 16), ("sessionBar", "sessionBarOff")
-        ):
+        parts: tuple[str, ...] = ()
+        if fraction is not None:
+            # mínimo un bloque: una sesión corta nunca queda vacía
+            blocks = max(fraction, 1 / 16) if session.duration_s > 0 else 0
+            parts = brand.progress_bar(blocks, 16)
+        for text, name in zip(parts, ("sessionBar", "sessionBarOff")):
             part = QLabel(text)
             part.setObjectName(name)
             part.setVisible(bool(text))
