@@ -499,7 +499,8 @@ class DotField(QWidget):
     Con `orbit` dan vueltas alrededor del rectángulo que devuelve `orbit_rect` (en
     coordenadas de este widget); mientras no haya rectángulo, arman la esfera.
     No recibe clicks: se pone detrás del contenido y lee el mouse por su cuenta.
-    `burst()` los dispersa y los pinta de colores un rato (al lanzar un juego).
+    `burst()` los dispersa y los pinta de colores un rato (al lanzar un juego);
+    `scatter()` solo los dispersa y vuelven a armarse (al cambiar de pestaña).
     """
 
     MOUSE_RADIUS = 90
@@ -577,12 +578,20 @@ class DotField(QWidget):
     def burst(self) -> None:
         """Festejo: los puntos salen disparados y se pintan de colores."""
         self._party = 1.0
+        self._push(14)
+
+    def scatter(self) -> None:
+        """Los puntos se desarman hacia afuera y vuelven a armar la forma (sin colores)."""
+        self._push(24)
+
+    def _push(self, force: float) -> None:
+        """Empuja cada punto desde el centro; el resorte de `step` lo trae de vuelta."""
         for i, (x, y, _z) in enumerate(self._pos):
             dx, dy = x, -y
             d = math.hypot(dx, dy) or 1.0
-            force = 14 + (i % 7) * 2
-            self._vel[i][0] += dx / d * force
-            self._vel[i][1] += dy / d * force
+            f = force + (i % 7) * 2
+            self._vel[i][0] += dx / d * f
+            self._vel[i][1] += dy / d * f
 
     def _tick(self) -> None:
         self._t += FRAME_MS

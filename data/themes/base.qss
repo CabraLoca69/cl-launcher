@@ -69,11 +69,43 @@ QLabel#accountLabel {
 }
 
 /* Línea de consola del escaneo (header y propiedades) */
-QLabel#scanStatus {
+QLabel#scanStatus, QLabel#scanCount {
     font-family: "JetBrains Mono", monospace;
     font-size: 11px;
     color: @text_muted;
 }
+
+/* Pie de la ventana mientras escanea: misma familia que la barra de sesiones */
+QWidget#scanBar {
+    border-top: 1px dashed @text/16;
+    background-color: @surface/70;
+}
+
+QWidget#scanBar QLabel#scanStatus {
+    color: @text/85;
+}
+
+QWidget#scanBar QLabel#scanCount {
+    color: @text_muted;
+}
+
+/* "^C cancelar" al lado de la línea de consola: texto, no botón */
+QPushButton#scanCancel {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    color: @text_muted;
+    background: transparent;
+    border: 1px dashed @text/16;
+    border-radius: 0;
+    padding: 1px 6px;
+    min-height: 0;
+}
+
+QPushButton#scanCancel:hover {
+    color: @danger;
+    border-color: @danger/50;
+}
+
 
 /* Steam ID en la tarjeta del juego: etiqueta técnica, recta y punteada */
 QLabel#steamTag {

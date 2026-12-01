@@ -143,6 +143,20 @@ def test_dotfield_burst(app):
     assert any(v != [0.0, 0.0] for v in f._vel)
 
 
+def test_dotfield_scatter_disperses_without_party_colors(app):
+    """Al cambiar de pestaña los puntos se desarman, pero no es un festejo."""
+    f = brand.DotField(count=100)
+    f.resize(400, 300)
+    f.scatter()
+    f.step()
+    assert f._party == 0.0
+    assert any(v != [0.0, 0.0] for v in f._vel)
+    assert {ci for ci, _depth in f._buckets} <= {0, 1, 2}
+    for _ in range(300):  # el resorte los trae de vuelta
+        f.step()
+    assert all(abs(o[0]) + abs(o[1]) < 1 for o in f._off)
+
+
 def test_dotfield_burst_colors_buckets(app):
     f = brand.DotField(count=100)
     f.resize(400, 300)

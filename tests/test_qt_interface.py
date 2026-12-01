@@ -3,6 +3,8 @@ import threading
 import time
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from helpers.games_launcher import GameLauncherController
@@ -338,6 +340,7 @@ def test_icons_load_in_the_background(store, bus, no_icons):
     store.add_platform("steam")
     store.add_game("steam", "a", "/sin_icono/a")
     tab = qt_interface.PlatformTab("steam")
+    tab.show()  # solo la pestaña a la vista saca íconos
     data = qt_interface.DataManager().collect_platform_data("steam", with_icons=False)
 
     tab.fill_games(data["grouped"])
@@ -364,6 +367,7 @@ def test_icons_stop_loading_when_cancelled(store, bus, no_icons, monkeypatch):
     for i in range(100):
         store.add_game("steam", f"g{i}", f"/lento/g{i}")
     tab = qt_interface.PlatformTab("steam")
+    tab.show()
     tab.fill_games(
         qt_interface.DataManager().collect_platform_data("steam", with_icons=False)[
             "grouped"
@@ -375,6 +379,64 @@ def test_icons_stop_loading_when_cancelled(store, bus, no_icons, monkeypatch):
     tab._icons_task.cancel()
     _wait(lambda: finished)
     assert len(calls) < 100
+
+
+def test_only_the_visible_tab_loads_icons(store, bus, no_icons):
+    """Con muchas plataformas, las pestañas que no se ven no corren wrestool."""
+    store.add_platform("steam")
+    store.add_game("steam", "a", "/oculta/a")
+    tab = qt_interface.PlatformTab("steam")
+    tab.fill_games(
+        qt_interface.DataManager().collect_platform_data("steam", with_icons=False)[
+            "grouped"
+        ]
+    )
+    assert tab._icons_task is None
+
+    tab.show()
+    item = tab._find_item_by_name("a")
+    _wait(lambda: not item.icon(0).isNull())
+
+    tab.hide()
+    assert tab._icons_task is None
+
+
+def test_favorite_icon_arrives_with_the_tab_icons(store, bus, no_icons):
+    """El panel de favoritos no saca íconos en el hilo de la ventana: espera a la pestaña."""
+    store.add_platform("steam")
+    store.add_game("steam", "a", "/favorito/a")
+    store.set_favorite("steam", "a", True)
+    tab = qt_interface.PlatformTab("steam")
+    label = tab.favorites_panel._icon_labels["/favorito/a"]
+    assert label.pixmap().isNull()
+
+    tab.show()
+    tab.fill_games(
+        qt_interface.DataManager().collect_platform_data("steam", with_icons=False)[
+            "grouped"
+        ]
+    )
+    _wait(lambda: not label.pixmap().isNull())
+
+
+def test_switching_to_a_tab_scatters_its_dots(store, bus, no_icons):
+    tab = _tab(store)
+    tab.show()
+    tab.hide()
+    tab.dots._vel = [[0.0, 0.0] for _ in tab.dots._vel]
+    tab.show()  # como al volver a la pestaña
+    assert any(v != [0.0, 0.0] for v in tab.dots._vel)
+
+
+def test_scan_status_counts_folders(app):
+    status = qt_interface.ScanStatus()
+    status.start("dummy")
+    for i in range(1234):
+        status.progress(f"/dummy/{i}")
+    _wait(lambda: status.count_label.text())
+    assert status.count_label.text() == "1.234 carpetas"
+    status.finish("✓ listo")
+    assert status.count_label.isHidden()
 
 
 def test_add_platform_scans_in_the_background(
@@ -442,6 +504,90 @@ def test_properties_dialog_scans_new_folder_without_closing(
     assert dlg.changed
     assert dlg.scan_status.label.text() == "✓ 1 juego nuevo"
     assert store.list_folders("steam") == [str(tmp_path / "otra")]
+
+
+def _scan_until_cancelled(*_args, on_progress, cancelled):
+    """FileManager falso: avisa una carpeta y espera a que lo cancelen (máx. 5 s)."""
+    on_progress("/home/vos/steamapps/common/Valheim")
+    end = time.monotonic() + 5
+    while not cancelled() and time.monotonic() < end:
+        time.sleep(0.005)
+
+
+def test_scan_status_shows_only_the_last_folder_reported(app):
+    status = qt_interface.ScanStatus()
+    status.start("steam")
+    for name in ("A", "B", "Valheim"):
+        status.progress(f"/home/vos/steamapps/common/{name}")
+    _wait(lambda: "Valheim" in status.label.text())
+    assert status.label.text() == "$ scan …/common/Valheim"
+
+
+def test_cancel_add_platform_shows_progress_and_adds_no_tab(
+    store, bus, no_icons, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        qt_interface, "ask_platform_folder", lambda _win: ("nueva", str(tmp_path))
+    )
+    win = qt_interface.MainWindow()
+    monkeypatch.setattr(win.file_manager, "add_platform", _scan_until_cancelled)
+    tabs_before = win.tab_widget.count()
+
+    win.add_platform()
+    assert win.scan_status.cancel_btn.isVisibleTo(win.scan_status)
+    _wait(lambda: "Valheim" in win.scan_status.label.text())
+    win.scan_status.cancel_btn.click()
+    _wait(lambda: not win._scanning)
+
+    assert win.scan_status.label.text() == qt_interface.SCAN_CANCELLED
+    assert not win.scan_status.cancel_btn.isVisibleTo(win.scan_status)
+    assert win.tab_widget.count() == tabs_before
+    assert win.btn_add_platform.isEnabled()
+    assert win.empty_label.text() == qt_interface.EMPTY_HINT
+
+
+def test_ctrl_c_cancels_the_scan_like_a_terminal(
+    store, bus, no_icons, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        qt_interface, "ask_platform_folder", lambda _win: ("nueva", str(tmp_path))
+    )
+    win = qt_interface.MainWindow()
+    monkeypatch.setattr(win.file_manager, "add_platform", _scan_until_cancelled)
+    win.show()
+    win.activateWindow()
+    assert QTest.qWaitForWindowActive(
+        win, 2000
+    )  # los atajos solo van a la ventana activa
+    assert not win.scan_status.cancel_shortcut.isEnabled()  # sin escaneo, Ctrl+C libre
+
+    win.add_platform()
+    QTest.keyClick(win, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+    _wait(lambda: not win._scanning)
+
+    assert win.scan_status.label.text() == qt_interface.SCAN_CANCELLED
+    assert not win.scan_status.cancel_shortcut.isEnabled()
+
+
+def test_cancel_add_folder_in_properties_does_not_mark_changes(
+    store, bus, no_icons, tmp_path, monkeypatch
+):
+    store.add_platform("steam")
+    dlg = qt_interface.PlatformPropertiesDialog(None, "steam")
+    monkeypatch.setattr(dlg.file_manager, "add_folder", _scan_until_cancelled)
+    monkeypatch.setattr(
+        qt_interface.QFileDialog,
+        "getExistingDirectory",
+        lambda *a, **k: str(tmp_path),
+    )
+
+    dlg._add_folder()
+    dlg.scan_status.cancel_btn.click()
+    _wait(lambda: not dlg._scanning)
+
+    assert dlg.scan_status.label.text() == qt_interface.SCAN_CANCELLED
+    assert not dlg.changed
+    assert all(btn.isEnabled() for btn in dlg._buttons)
 
 
 def test_detail_panel_shows_steam_id(store, bus, no_icons):
