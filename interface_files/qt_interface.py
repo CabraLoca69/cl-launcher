@@ -1,4 +1,5 @@
 import logging
+import random
 import sys
 import threading
 from collections.abc import Callable
@@ -61,7 +62,7 @@ from helpers.qicon_utils import load_qicon
 from helpers.safe_threading import safe_thread
 from platform_adapters.platform_handler import PlatformHandler
 
-from . import brand
+from . import brand, easter_eggs
 from .qt_menus_renderer import QtMenuRenderer
 from .qt_popups import CloseOnClickOutside, ConfirmDialog, CustomPopupMenu, InputDialog
 from .themes import DEFAULT_THEME, find_theme, list_themes, stylesheet
@@ -893,9 +894,12 @@ DOTS_LAYOUT: dict[int, dict] = {
 
 # Tab de una plataforma: sidebar + panel derecho con QStackedWidget
 class PlatformTab(QWidget):
+    console = Signal(str)  # mensaje para la barra de consola de la ventana
+
     def __init__(self, platform_name: str, parent=None):
         super().__init__(parent)
         self.platform_name = platform_name
+        self._joke: str | None = None
         self.file_manager = FileManager()
         GameLauncherController().register_ui(self.platform_name, self)
         self._all_games: list[dict] = []
@@ -1180,6 +1184,10 @@ class PlatformTab(QWidget):
         QTimer.singleShot(0, lambda: self.games_tree.setCurrentItem(None))
 
     def _filter_games(self, text: str):
+        joke = easter_eggs.search_joke(text)
+        if joke and joke != self._joke:  # una vez por comando, no por cada letra
+            self.console.emit(joke)
+        self._joke = joke
         text = text.lower().strip()
         for i in range(self.games_tree.topLevelItemCount()):
             item = self.games_tree.topLevelItem(i)
@@ -1464,6 +1472,13 @@ class MainWindow(QMainWindow):
         self.scan_status = ScanStatus(bar=True)  # debajo de las sesiones: no se pisan
         root_layout.addWidget(self.scan_status)
 
+        # Easter egg: muchos clicks en zonas vacías enojan a los puntos
+        self.swarm = easter_eggs.Swarm(root)
+        self.swarm.calmed.connect(lambda: self._say(easter_eggs.CALM_MESSAGE))
+        self.click_rage = easter_eggs.ClickRage(self)
+        self.click_rage.warned.connect(lambda: self._say(easter_eggs.WARNING_MESSAGE))
+        self.click_rage.angry.connect(self._get_angry)
+
         # Juegos lanzados desde accesos directos mientras la UI está abierta
         self._external_timer = QTimer(self)
         self._external_timer.timeout.connect(get_event_bus().watch_external)
@@ -1509,8 +1524,22 @@ class MainWindow(QMainWindow):
             tab.refresh_games()
             tab.favorites_panel.refresh()
 
+    def _say(self, text: str) -> None:
+        """Mensaje en la barra de consola, salvo que esté mostrando un escaneo."""
+        if not self._scanning:
+            self.scan_status.finish(text)
+
+    def _get_angry(self, at: QPoint) -> None:
+        if self.swarm.start(self.swarm.mapFrom(self, at)):
+            self._say("✗ " + random.choice(easter_eggs.RAGE_MESSAGES))
+
+    def _new_tab(self, platform_name: str) -> "PlatformTab":
+        tab = PlatformTab(platform_name)
+        tab.console.connect(self._say)
+        return tab
+
     def _add_platform_tab(self, data: dict):
-        tab = PlatformTab(data["platform"])
+        tab = self._new_tab(data["platform"])
         tab.fill_games(data["grouped"])
         self.tab_widget.addTab(tab, data["platform"])
 
@@ -1690,7 +1719,7 @@ class MainWindow(QMainWindow):
         """Reconstruye la pestaña con los datos actuales de la DB."""
         if data is None:
             data = DataManager().collect_platform_data(platform_name, with_icons=False)
-        tab = PlatformTab(platform_name)
+        tab = self._new_tab(platform_name)
         tab.fill_games(data["grouped"])
         old_tab = self.tab_widget.widget(index)
         self.tab_widget.removeTab(index)

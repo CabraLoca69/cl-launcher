@@ -3,7 +3,7 @@ import threading
 import time
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -426,6 +426,38 @@ def test_switching_to_a_tab_scatters_its_dots(store, bus, no_icons):
     tab.dots._vel = [[0.0, 0.0] for _ in tab.dots._vel]
     tab.show()  # como al volver a la pestaña
     assert any(v != [0.0, 0.0] for v in tab.dots._vel)
+
+
+def test_sudo_in_the_search_box_answers_once_in_the_console(
+    store, bus, no_icons, monkeypatch
+):
+    monkeypatch.setattr(qt_interface.easter_eggs.getpass, "getuser", lambda: "vos")
+    store.add_platform("steam")
+    win = qt_interface.MainWindow()
+    win._on_reload_finished(
+        [qt_interface.DataManager().collect_platform_data("steam", with_icons=False)]
+    )
+    tab = win.tab_widget.widget(0)
+    said = []
+    tab.console.connect(said.append)
+
+    for text in ("s", "su", "sud", "sudo", "sudo ", "sudo r"):
+        tab.search_bar.setText(text)
+
+    assert len(said) == 1
+    assert win.scan_status.label.text().startswith(
+        "✗ vos no está en el archivo sudoers"
+    )
+
+
+def test_too_many_clicks_release_the_swarm(store, bus, no_icons):
+    win = qt_interface.MainWindow()
+    win.show()
+    win.click_rage.angry.emit(QPoint(100, 100))
+    assert win.swarm.active
+    assert win.scan_status.label.text().removeprefix("✗ ") in (
+        qt_interface.easter_eggs.RAGE_MESSAGES
+    )
 
 
 def test_scan_status_counts_folders(app):
