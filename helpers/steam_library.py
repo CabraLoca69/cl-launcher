@@ -1,13 +1,17 @@
 import logging
 import os
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
+# --------- imports internos ---------
 from helpers import to_skip
-
-# --------- imports internos -------
 from platform_adapters.executables_handler import ExecutableDetector
+
+# --------- Firmas largas ---------
+type Progress = Callable[[str], None] | None
+type Cancelled = Callable[[], bool]
 
 STEAM_TOOLS = {
     "228980",
@@ -120,12 +124,20 @@ def main_executable(
     return mejor[-1] if mejor else None
 
 
-def find_games(
-    steamapps: Path, folder: str, detector: ExecutableDetector
+def find_steam_games(
+    steamapps: Path,
+    folder: str,
+    detector: ExecutableDetector,
+    on_progress: Progress = None,
+    cancelled: Cancelled = lambda: False,
 ) -> list[tuple[str, str, str]]:
     selected_path = Path(folder)
     found_games = []
     for app in read_manifests(steamapps):
+        # reviso si me cancelaron, devuelve lista vacia
+        if cancelled():
+            return []
+
         # si no es una herramienta
         if app.appid in STEAM_TOOLS or app.installdir.startswith("Proton"):
             continue
@@ -135,6 +147,10 @@ def find_games(
         # si estoy donde eligio el user, o uno de sus padres
         if not (game_path == selected_path or selected_path in game_path.parents):
             continue
+
+        # ya tenemos el path armado
+        if on_progress is not None:
+            on_progress(str(game_path))
 
         # si existe
         if not game_path.is_dir():

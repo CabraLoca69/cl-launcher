@@ -6,8 +6,9 @@ from typing import NamedTuple
 from data_access.datafiles import ICONS_CACHE_DIR, store
 
 # --------- imports internos -------
-from helpers import steam_library, to_skip
+from helpers import to_skip
 from helpers.icon_utils import icon_cache_name
+from helpers.steam_library import Cancelled, Progress, find_steam_games, find_steamapps
 from platform_adapters.platform_handler import PlatformHandler
 
 logger = logging.getLogger(__name__)
@@ -20,16 +21,34 @@ class FoundGame(NamedTuple):
 
 
 class FileManager:
-    def add_platform(self, platform_name: str, folder: str) -> None:
+    def add_platform(
+        self,
+        platform_name: str,
+        folder: str,
+        on_progress: Progress = None,
+        cancelled: Cancelled = lambda: False,
+    ) -> None:
         """Crea la plataforma (o la vuelve a mostrar) y escanea su primera carpeta."""
-        store.add_platform(platform_name)
-        self.add_folder(platform_name, folder)
+        self.add_folder(platform_name, folder, on_progress, cancelled)
 
-    def add_folder(self, platform_name: str, folder: str) -> str:
+    def add_folder(
+        self,
+        platform_name: str,
+        folder: str,
+        on_progress: Progress = None,
+        cancelled: Cancelled = lambda: False,
+    ) -> None:
         """Agrega la carpeta y muestra sus juegos, también los que estaban ocultos."""
-        store.add_folder(platform_name, folder)
-        self._scan_folder(platform_name, folder, revive=True)
-        return folder
+        games = find_games(folder, on_progress, cancelled)
+
+        if cancelled():
+            return
+
+        # Guardando en db
+        with store.transaction():
+            store.add_platform(platform_name)
+            store.add_folder(platform_name, folder)
+            self._save_games(platform_name, games, revive=True)
 
     def add_game(self, platform_name: str, exe_path: str) -> tuple[bool, str]:
         name = PlatformHandler().get("exedetect").game_name(exe_path)
@@ -62,13 +81,31 @@ class FileManager:
     def rename_platform(self, old_name: str, new_name: str) -> bool:
         return store.rename_platform(old_name, new_name)
 
-    def scan_for_games(self, platform_name: str) -> None:
+    def scan_for_games(
+        self,
+        platform_name: str,
+        on_progress: Progress = None,
+        cancelled: Cancelled = lambda: False,
+    ) -> None:
         """Busca juegos nuevos en todas las carpetas. Los que se borraron siguen ocultos."""
-        for folder in store.list_folders(platform_name):
-            self._scan_folder(platform_name, folder, revive=False)
+        games_lists: list[list[FoundGame]] = []
+        games: list[FoundGame] = []
 
-    def _scan_folder(self, platform_name: str, folder: str, revive: bool) -> None:
-        games = find_games(folder)
+        for folder in store.list_folders(platform_name):
+            games_lists.append(find_games(folder, on_progress, cancelled))
+
+        for lists in games_lists:
+            games.extend(lists)
+
+        if cancelled():
+            return
+
+        self._save_games(platform_name, games, revive=False)
+
+    def _save_games(
+        self, platform_name: str, games: list[FoundGame], revive: bool = False
+    ) -> None:
+        """Guarda los juegos"""
         with store.transaction():
             store.upsert_games(platform_name, [(g.name, g.path) for g in games], revive)
             store.set_steam_appids(
@@ -87,25 +124,40 @@ class FileManager:
                 logger.warning("No se pudo eliminar %s: %s", icon_file, e)
 
 
-def find_games(folder: str) -> list[FoundGame]:
-    steamapps = steam_library.find_steamapps(folder)
+def find_games(
+    folder: str, on_progress: Progress = None, cancelled: Cancelled = lambda: False
+) -> list[FoundGame]:
+
+    steamapps = find_steamapps(folder)
     if steamapps is not None:
         return [
             FoundGame(*t)
-            for t in steam_library.find_games(
-                steamapps, folder, PlatformHandler().get("exedetect")
+            for t in find_steam_games(
+                steamapps,
+                folder,
+                PlatformHandler().get("exedetect"),
+                on_progress=on_progress,
+                cancelled=cancelled,
             )
         ]
-    return _walk_games(folder)
+    return _walk_games(folder, on_progress, cancelled)
 
 
-def _walk_games(folder: str) -> list[FoundGame]:
+def _walk_games(
+    folder: str, on_progress: Progress = None, cancelled: Cancelled = lambda: False
+) -> list[FoundGame]:
     """juegos encontrados en la carpeta (sin steam_appid)"""
     if not os.path.isdir(folder):
         return []
     detector = PlatformHandler().get("exedetect")
     found = []
     for root, dirs, files in os.walk(folder):
+        if cancelled():
+            return []
+
+        if on_progress is not None:
+            on_progress(root)
+
         dirs[:] = [d for d in dirs if d.lower() not in to_skip.IGNORE_DIRS]
         for file in files:
             if to_skip.keyword(file):
