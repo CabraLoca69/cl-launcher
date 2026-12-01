@@ -935,6 +935,7 @@ class PlatformTab(QWidget):
         right = QWidget()
         right.setLayout(_layered(self.dots, self.right_stack))
         get_event_bus().game_started.connect(self._celebrate)
+        get_event_bus().game_failed.connect(self._launch_failed)
 
         layout.addWidget(sidebar)
         layout.addWidget(right)
@@ -1031,6 +1032,11 @@ class PlatformTab(QWidget):
     def _celebrate(self, platform_name: str, _game_name: str) -> None:
         if platform_name == self.platform_name:
             self.dots.burst()
+
+    def _launch_failed(self, platform_name: str, game_name: str, reason: str) -> None:
+        """El juego no se pudo lanzar: el motivo va a la barra de consola."""
+        if platform_name == self.platform_name:
+            self.console.emit(f"✗ {game_name}: {reason}")
 
     def _on_game_double_clicked(self, item: QTreeWidgetItem, _col: int):
         self.launch_game(item.text(0))

@@ -73,3 +73,12 @@ def test_closing_a_game_of_an_unregistered_platform_reaches_no_ui():
 
 def test_null_bus_has_unregister_ui():
     NullEventBus().unregister_ui("steam")  # sin UI (--launch) no rompe
+
+
+def test_game_failed_carries_the_reason():
+    bus = QtEventBus()
+    got = []
+    bus.game_failed.connect(lambda *args: got.append(args))
+    bus.notify_game_failed("steam", "a", "Wine no está disponible")
+    assert got == [("steam", "a", "Wine no está disponible")]
+    NullEventBus().notify_game_failed("steam", "a", "x")  # sin UI (--launch) no rompe

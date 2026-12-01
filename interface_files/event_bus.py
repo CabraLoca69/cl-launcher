@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 class QtEventBus(QObject):
     game_closed = Signal(str, str)
     game_started = Signal(str, str)
+    game_failed = Signal(str, str, str)  # plataforma, juego, motivo
 
     def __init__(self):
         super().__init__()
@@ -37,6 +38,9 @@ class QtEventBus(QObject):
 
     def notify_game_started(self, platform_name, game_name):
         self.game_started.emit(platform_name, game_name)
+
+    def notify_game_failed(self, platform_name, game_name, reason):
+        self.game_failed.emit(platform_name, game_name, reason)
 
     def watch_external(self):
         """Busca juegos lanzados desde otro proceso (accesos directos con --launch).
@@ -86,4 +90,7 @@ class NullEventBus:
         pass
 
     def notify_game_closed(self, platform_name, game_name):
+        pass
+
+    def notify_game_failed(self, platform_name, game_name, reason):
         pass

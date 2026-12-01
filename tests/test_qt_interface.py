@@ -682,3 +682,12 @@ def test_session_bars_ignore_legacy_and_never_look_empty(store, bus, no_icons):
         ]
     )
     assert _bars(panel) == [(16, 0), (1, 15), (0, 16), None]
+
+
+def test_launch_failure_is_said_in_the_console_of_its_tab(store, bus, no_icons):
+    tab = _tab(store)
+    said = []
+    tab.console.connect(said.append)
+    bus.notify_game_failed("otra", "a", "no")  # otra plataforma: no es de esta pestaña
+    bus.notify_game_failed("steam", "a", "Wine no está disponible")
+    assert said == ["✗ a: Wine no está disponible"]
