@@ -1,7 +1,5 @@
-import time
-
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QVBoxLayout, QWidget
 
@@ -67,13 +65,13 @@ def test_click_rage_warns_once_then_gets_angry(app):
     rage = easter_eggs.ClickRage(win)
     warned, angry = [], []
     rage.warned.connect(lambda: warned.append(1))
-    rage.angry.connect(angry.append)
+    rage.angry.connect(lambda: angry.append(1))
 
     for i in range(easter_eggs.RAGE_CLICKS - 1):
-        rage.click(QPoint(10, 10), now=i * 0.1)
+        rage.click(now=i * 0.1)
     assert len(warned) == 1 and angry == []
 
-    rage.click(QPoint(10, 10), now=1.0)
+    rage.click(now=1.0)
     assert len(angry) == 1
 
 
@@ -81,9 +79,9 @@ def test_slow_clicks_do_not_add_up(app):
     win, *_ = _window()
     rage = easter_eggs.ClickRage(win)
     angry = []
-    rage.angry.connect(angry.append)
+    rage.angry.connect(lambda: angry.append(1))
     for i in range(easter_eggs.RAGE_CLICKS * 2):
-        rage.click(QPoint(10, 10), now=i * easter_eggs.RAGE_WINDOW_S)
+        rage.click(now=i * easter_eggs.RAGE_WINDOW_S)
     assert angry == []
 
 
@@ -91,7 +89,7 @@ def test_only_clicks_on_empty_areas_count(app):
     win, label, button = _window()
     rage = easter_eggs.ClickRage(win)
     angry = []
-    rage.angry.connect(angry.append)
+    rage.angry.connect(lambda: angry.append(1))
     win.show()
 
     for _ in range(easter_eggs.RAGE_CLICKS):
@@ -101,33 +99,3 @@ def test_only_clicks_on_empty_areas_count(app):
     for _ in range(easter_eggs.RAGE_CLICKS):
         QTest.mouseClick(label, Qt.MouseButton.LeftButton)
     assert len(angry) == 1
-
-
-# ---------------- el enjambre ----------------
-def test_swarm_starts_once_and_stays_inside_the_window(app):
-    host = QWidget()
-    host.resize(300, 200)
-    swarm = easter_eggs.Swarm(host)
-    host.show()
-
-    assert swarm.start(QPoint(150, 100))
-    assert swarm.size() == host.size()
-    assert not swarm.start(QPoint(10, 10))  # ya hay uno andando
-    for _ in range(200):
-        swarm.step(2)
-    assert all(0 <= x <= 300 and 0 <= y <= 200 for x, y in swarm._pos)
-
-
-def test_swarm_calms_down_by_itself(app):
-    host = QWidget()
-    swarm = easter_eggs.Swarm(host)
-    host.show()
-    calmed = []
-    swarm.calmed.connect(lambda: calmed.append(1))
-    swarm.start(QPoint(0, 0))
-
-    swarm._t0 = time.monotonic() - 10  # como si hubieran pasado 10 segundos
-    swarm._tick()
-
-    assert calmed == [1]
-    assert not swarm.active

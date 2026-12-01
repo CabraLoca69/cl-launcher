@@ -157,6 +157,29 @@ def test_dotfield_scatter_disperses_without_party_colors(app):
     assert all(abs(o[0]) + abs(o[1]) < 1 for o in f._off)
 
 
+def test_dotfield_rage_turns_the_same_dots_red_and_calms_down(app):
+    f = brand.DotField(count=120)
+    f.resize(400, 300)
+    calmed = []
+    f.calmed.connect(lambda: calmed.append(1))
+
+    assert f.rage()
+    assert not f.rage()  # ya estaban enojados
+    for _ in range(20):  # ~0,6 s: ya del todo enojados
+        f._tick()
+    assert f._rage == 1.0
+    assert brand.ANGRY in {ci for ci, _depth in f._buckets}
+    assert sum(len(v) for v in f._buckets.values()) <= 120  # los mismos puntos
+
+    total_ms = brand.RAGE_IN_MS + brand.RAGE_HOLD_MS + brand.RAGE_OUT_MS
+    for _ in range(total_ms // brand.FRAME_MS + 2):
+        f._tick()
+    assert calmed == [1]
+    assert not f.angry and f._rage == 0.0
+    f.step()
+    assert brand.ANGRY not in {ci for ci, _depth in f._buckets}
+
+
 def test_dotfield_burst_colors_buckets(app):
     f = brand.DotField(count=100)
     f.resize(400, 300)

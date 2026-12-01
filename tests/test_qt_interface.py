@@ -3,7 +3,7 @@ import threading
 import time
 
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -450,14 +450,32 @@ def test_sudo_in_the_search_box_answers_once_in_the_console(
     )
 
 
-def test_too_many_clicks_release_the_swarm(store, bus, no_icons):
+def test_too_many_clicks_make_the_visible_dots_angry(store, bus, no_icons):
+    """Se enoja la nube de fondo que se ve (no aparece otra encima)."""
     win = qt_interface.MainWindow()
     win.show()
-    win.click_rage.angry.emit(QPoint(100, 100))
-    assert win.swarm.active
+    win.click_rage.angry.emit()
+    assert win.empty_dots.angry  # sin plataformas: el logo de la pantalla inicial
     assert win.scan_status.label.text().removeprefix("✗ ") in (
         qt_interface.easter_eggs.RAGE_MESSAGES
     )
+
+    win.empty_dots._rage_t0 -= 10_000  # como si hubieran pasado 10 segundos
+    win.empty_dots._tick()
+    assert not win.empty_dots.angry
+    assert win.scan_status.label.text() == qt_interface.easter_eggs.CALM_MESSAGE
+
+
+def test_angry_dots_are_the_ones_of_the_current_tab(store, bus, no_icons):
+    store.add_platform("steam")
+    win = qt_interface.MainWindow()
+    win._on_reload_finished(
+        [qt_interface.DataManager().collect_platform_data("steam", with_icons=False)]
+    )
+    win.show()
+    win.click_rage.angry.emit()
+    assert win.tab_widget.currentWidget().dots.angry
+    assert not win.empty_dots.angry
 
 
 def test_scan_status_counts_folders(app):

@@ -25,6 +25,7 @@ from PySide6.QtCore import (
     Qt,
     QTimer,
     QVariantAnimation,
+    Signal,
 )
 from PySide6.QtGui import (
     QColor,
@@ -400,6 +401,16 @@ class PulseDiamond(QWidget):
 # ── Nube de puntos (la de la landing, en chico) ──────────────────────────
 GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
 PARTY = ("accent", "accent2", "text")
+ANGRY = 6  # índice de color de los puntos enojados (después de los 3 de PARTY)
+ANGRY_RED = "#ff6b6b"
+# Enojo: cuánto tarda en enojarse, cuánto dura y cuánto en calmarse (ms)
+RAGE_IN_MS, RAGE_HOLD_MS, RAGE_OUT_MS = 250, 2000, 800
+RAGE_GROW = 1.25  # cuánto más grande que la forma es la bola enojada
+
+
+def _smooth(x: float) -> float:
+    x = min(max(x, 0.0), 1.0)
+    return x * x * (3 - 2 * x)
 
 
 def sphere_points(n: int) -> list[tuple[float, float, float]]:
@@ -501,7 +512,11 @@ class DotField(QWidget):
     No recibe clicks: se pone detrás del contenido y lee el mouse por su cuenta.
     `burst()` los dispersa y los pinta de colores un rato (al lanzar un juego);
     `scatter()` solo los dispersa y vuelven a armarse (al cambiar de pestaña).
+    `rage()` los enoja: la forma crece, se pone roja y persigue al mouse unos
+    segundos; después vuelve sola y avisa con `calmed()`.
     """
+
+    calmed = Signal()
 
     MOUSE_RADIUS = 90
     ORBIT_LANES = 4  # carriles alrededor de la tarjeta, de adentro hacia afuera
@@ -546,6 +561,14 @@ class DotField(QWidget):
             )
             for i in range(count)
         ]
+        # Enojo: por punto, frecuencias y fase de su curva por la pantalla
+        self._wild = [
+            (0.5 + rnd.random() * 1.6, 0.5 + rnd.random() * 1.6, rnd.uniform(0, 6.3))
+            for _ in range(count)
+        ]
+        self._rage_t0: float | None = None
+        self._rage = 0.0  # 0 tranquilos, 1 enojados del todo
+        self._rage_center = [0.0, 0.0]  # sigue al mouse con retraso
         self._buckets: dict[tuple[int, int], list[QPointF]] = {}
         self._anim = ActiveTimer(self, self._tick)
 
@@ -584,6 +607,36 @@ class DotField(QWidget):
         """Los puntos se desarman hacia afuera y vuelven a armar la forma (sin colores)."""
         self._push(24)
 
+    def rage(self) -> bool:
+        """Los enoja. False si ya estaban enojados."""
+        if self._rage_t0 is not None:
+            return False
+        self._rage_t0 = self._t
+        self._rage_center = [
+            self.width() * self.center[0],
+            self.height() * self.center[1],
+        ]
+        self._push(18)
+        return True
+
+    @property
+    def angry(self) -> bool:
+        return self._rage_t0 is not None
+
+    def _update_rage(self) -> None:
+        if self._rage_t0 is None:
+            return
+        e = self._t - self._rage_t0
+        if e < RAGE_IN_MS:
+            self._rage = _smooth(e / RAGE_IN_MS)
+        elif e < RAGE_IN_MS + RAGE_HOLD_MS:
+            self._rage = 1.0
+        else:
+            self._rage = 1 - _smooth((e - RAGE_IN_MS - RAGE_HOLD_MS) / RAGE_OUT_MS)
+        if e > RAGE_IN_MS + RAGE_HOLD_MS + RAGE_OUT_MS:
+            self._rage, self._rage_t0 = 0.0, None
+            self.calmed.emit()
+
     def _push(self, force: float) -> None:
         """Empuja cada punto desde el centro; el resorte de `step` lo trae de vuelta."""
         for i, (x, y, _z) in enumerate(self._pos):
@@ -596,6 +649,7 @@ class DotField(QWidget):
     def _tick(self) -> None:
         self._t += FRAME_MS
         self._party = max(0.0, self._party - FRAME_MS / 2600)
+        self._update_rage()
         moving = self._approach()
         if self.step() or moving:
             self.update()
@@ -649,6 +703,17 @@ class DotField(QWidget):
         party = self._party
         flick = int(self._t / 140)
         moved = 0.0
+        rage = self._rage
+        rc = self._rage_center
+        # La bola crece y persigue al mouse (el centro lo sigue con retraso),
+        # sin salirse del panel: si no, la mitad de los puntos no se ve
+        grown = size * RAGE_GROW
+        if rage > 0 and inside:
+            rc[0] += (min(max(mx, grown), w - grown) - rc[0]) * 0.06
+            rc[1] += (min(max(my, grown), h - grown) - rc[1]) * 0.06
+        spread = grown * rage
+        t = self._t
+        jitter = random.random
         for i in range(self._n):
             if rect is not None:
                 x1, y2, z2 = self._orbit_target(i, rect, cx, cy, size)
@@ -685,25 +750,41 @@ class DotField(QWidget):
             moved += abs(vel[0]) + abs(vel[1])
             sx += off[0]
             sy += off[1]
+            if rage > 0:  # cada uno da vueltas a su velocidad y a su radio, temblando
+                fx, fy, phase = self._wild[i]
+                angle = t * 0.0016 * fx + phase
+                reach = 0.3 + 0.7 * abs(math.sin(t * 0.0019 * fy + phase * 1.7))
+                tx = rc[0] + spread * reach * math.cos(angle)
+                ty = rc[1] + spread * reach * math.sin(angle)
+                sx += (tx + (jitter() - 0.5) * 6 - sx) * rage
+                sy += (ty + (jitter() - 0.5) * 6 - sy) * rage
             if sx < -4 or sx > w + 4 or sy < -4 or sy > h + 4:
                 continue
 
             ci = self._colors[i]
             if party > 0.05:
                 ci = 3 + (i + flick) % 3
+            if rage > 0.2 and i % 6:
+                ci = ANGRY
             depth = 0 if per < 0.9 else (1 if per < 1.05 else 2)
             buckets.setdefault((ci, depth), []).append(QPointF(sx, sy))
         self._buckets = buckets
-        return spin or party > 0 or moved > 0.5
+        return spin or party > 0 or rage > 0 or moved > 0.5
+
+    def _color(self, ci: int, alpha: int) -> QColor:
+        if ci == ANGRY:
+            c = QColor(ANGRY_RED)
+            c.setAlpha(alpha)
+            return c
+        return color(self.PALETTE[ci] if ci < 3 else PARTY[ci - 3], alpha)
 
     def paintEvent(self, _event):
         p = QPainter(self)
-        party = self._party
+        boost = self._party * 0.4 + self._rage
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         for (ci, depth), points in self._buckets.items():
-            name = self.PALETTE[ci] if ci < 3 else PARTY[ci - 3]
-            alpha = (0.28, 0.55, 0.95)[depth] * min(1.0, self.alpha + party * 0.4)
-            pen = QPen(color(name, int(255 * alpha)), (1.4, 1.8, 2.3)[depth])
+            alpha = (0.28, 0.55, 0.95)[depth] * min(1.0, self.alpha + boost)
+            pen = QPen(self._color(ci, int(255 * alpha)), (1.4, 1.8, 2.3)[depth])
             pen.setCapStyle(Qt.PenCapStyle.SquareCap)
             p.setPen(pen)
             p.drawPoints(points)

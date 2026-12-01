@@ -1473,8 +1473,7 @@ class MainWindow(QMainWindow):
         root_layout.addWidget(self.scan_status)
 
         # Easter egg: muchos clicks en zonas vacías enojan a los puntos
-        self.swarm = easter_eggs.Swarm(root)
-        self.swarm.calmed.connect(lambda: self._say(easter_eggs.CALM_MESSAGE))
+        self.empty_dots.calmed.connect(self._dots_calmed)
         self.click_rage = easter_eggs.ClickRage(self)
         self.click_rage.warned.connect(lambda: self._say(easter_eggs.WARNING_MESSAGE))
         self.click_rage.angry.connect(self._get_angry)
@@ -1529,13 +1528,21 @@ class MainWindow(QMainWindow):
         if not self._scanning:
             self.scan_status.finish(text)
 
-    def _get_angry(self, at: QPoint) -> None:
-        if self.swarm.start(self.swarm.mapFrom(self, at)):
+    def _visible_dots(self) -> brand.DotField:
+        tab = self.tab_widget.currentWidget()
+        return tab.dots if self.tab_widget.isVisible() and tab else self.empty_dots
+
+    def _get_angry(self) -> None:
+        if self._visible_dots().rage():
             self._say("✗ " + random.choice(easter_eggs.RAGE_MESSAGES))
+
+    def _dots_calmed(self) -> None:
+        self._say(easter_eggs.CALM_MESSAGE)
 
     def _new_tab(self, platform_name: str) -> "PlatformTab":
         tab = PlatformTab(platform_name)
         tab.console.connect(self._say)
+        tab.dots.calmed.connect(self._dots_calmed)
         return tab
 
     def _add_platform_tab(self, data: dict):
@@ -1578,7 +1585,9 @@ class MainWindow(QMainWindow):
     def _build_empty_state(self) -> tuple[QWidget, QLabel]:
         """Sin plataformas: el logo hecho de puntos y un botón para empezar."""
         state = QWidget()
-        dots = brand.DotField("logo", count=900, center=(0.68, 0.48), scale=0.42)
+        dots = self.empty_dots = brand.DotField(
+            "logo", count=900, center=(0.68, 0.48), scale=0.42
+        )
         content = QWidget()
         state.setLayout(_layered(dots, content))
 
