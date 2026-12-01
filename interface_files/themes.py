@@ -18,7 +18,7 @@ from data_access.datafiles import THEMES_DIR
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_THEME = "cl/"
+DEFAULT_THEME = "cl"
 COLOR_KEYS = (
     "bg",
     "sidebar",
