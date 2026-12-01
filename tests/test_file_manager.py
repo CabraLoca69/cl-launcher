@@ -238,3 +238,80 @@ def test_rescan_steam_library_keeps_old_name_and_adds_appid(fm, store, tmp_path)
     game = store.get_game("steam", "FactoryGameSteam")
     assert (game.path, game.steam_appid) == (exe, "526870")
     assert store.get_game("steam", "Satisfactory") is None
+
+
+# ---------------- progreso y cancelar ----------------
+def test_find_games_reports_each_folder_it_walks(tmp_path):
+    _exe(tmp_path / "A" / "a.exe")
+    _exe(tmp_path / "B" / "sub" / "b.exe")
+    seen = []
+    file_manager.find_games(str(tmp_path), on_progress=seen.append)
+    assert sorted(seen) == sorted(
+        str(p)
+        for p in (tmp_path, tmp_path / "A", tmp_path / "B", tmp_path / "B" / "sub")
+    )
+
+
+def test_find_games_cancelled_midway_stops_and_returns_nothing(tmp_path):
+    for i in range(5):
+        _exe(tmp_path / f"g{i}" / f"g{i}.exe")
+    seen = []
+    games = file_manager.find_games(
+        str(tmp_path), on_progress=seen.append, cancelled=lambda: len(seen) >= 2
+    )
+    assert games == []
+    assert len(seen) == 2  # cortó apenas se lo pidieron, no siguió recorriendo
+
+
+def test_steam_library_reports_each_game_folder(tmp_path):
+    steamapps = _steam_library(tmp_path)
+    seen = []
+    file_manager.find_games(str(steamapps), on_progress=seen.append)
+    assert str(steamapps / "common" / "Valheim") in seen
+
+
+def test_steam_library_cancelled_returns_nothing(tmp_path):
+    steamapps = _steam_library(tmp_path)
+    assert file_manager.find_games(str(steamapps), cancelled=lambda: True) == []
+
+
+def test_add_platform_passes_progress_down(fm, store, tmp_path):
+    _exe(tmp_path / "juegos" / "a.exe")
+    seen = []
+    fm.add_platform("nueva", str(tmp_path / "juegos"), on_progress=seen.append)
+    assert str(tmp_path / "juegos") in seen
+
+
+def test_cancelled_add_platform_saves_nothing(fm, store, tmp_path):
+    """Ni la plataforma vacía: cancelar es como no haberla agregado."""
+    _exe(tmp_path / "juegos" / "a.exe")
+    fm.add_platform("nueva", str(tmp_path / "juegos"), cancelled=lambda: True)
+    assert store.list_platforms() == []
+
+
+def test_cancelled_add_folder_saves_nothing(fm, store, tmp_path):
+    store.add_platform("lin")
+    _exe(tmp_path / "otra" / "a.exe")
+    fm.add_folder("lin", str(tmp_path / "otra"), cancelled=lambda: True)
+    assert store.list_folders("lin") == []
+    assert store.list_games("lin") == []
+
+
+def test_cancelled_rescan_does_not_save_half(fm, store, tmp_path):
+    """Con dos carpetas, cancelar en la segunda no guarda lo que ya encontró en la primera."""
+    first, second = tmp_path / "a", tmp_path / "b"
+    store.add_platform("lin")
+    for folder in (first, second):
+        folder.mkdir()
+        store.add_folder("lin", str(folder))
+    _exe(first / "x.exe")
+    _exe(second / "y.exe")
+    seen = []
+
+    fm.scan_for_games(
+        "lin",
+        on_progress=seen.append,
+        cancelled=lambda: any(r.startswith(str(second)) for r in seen),
+    )
+
+    assert store.list_games("lin") == []

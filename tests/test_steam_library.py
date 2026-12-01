@@ -193,7 +193,7 @@ def test_main_executable_native_linux(tmp_path, detector):
 # ---------------- find_games: la biblioteca entera ----------------
 def test_find_games_uses_manifest_name_and_appid(library, detector):
     """(nombre, ruta, appid); sin herramientas (redist, runtime, Proton)."""
-    games = steam_library.find_games(library, str(library), detector)
+    games = steam_library.find_steam_games(library, str(library), detector)
     common = library / "common"
     assert sorted(games) == [
         ("Satisfactory", str(common / "Satisfactory" / "FactoryGameSteam.exe"), "526870"),
@@ -203,12 +203,12 @@ def test_find_games_uses_manifest_name_and_appid(library, detector):
 
 def test_find_games_from_one_game_folder_brings_only_that_game(library, detector):
     folder = library / "common" / "Valheim"
-    games = steam_library.find_games(library, str(folder), detector)
+    games = steam_library.find_steam_games(library, str(folder), detector)
     assert [g[0] for g in games] == ["Valheim"]
 
 
 def test_find_games_from_library_root(library, detector):
-    games = steam_library.find_games(library, str(library.parent), detector)
+    games = steam_library.find_steam_games(library, str(library.parent), detector)
     assert sorted(g[0] for g in games) == ["Satisfactory", "Valheim"]
 
 
@@ -216,7 +216,7 @@ def test_find_games_skips_games_not_on_disk_or_without_exe(library, detector):
     _manifest(library, "1", "Desinstalado", "Desinstalado")  # sin carpeta en common/
     (library / "common" / "SoloDatos").mkdir()
     _manifest(library, "2", "Solo datos", "SoloDatos")  # carpeta sin exe
-    games = steam_library.find_games(library, str(library), detector)
+    games = steam_library.find_steam_games(library, str(library), detector)
     assert sorted(g[0] for g in games) == ["Satisfactory", "Valheim"]
 
 
