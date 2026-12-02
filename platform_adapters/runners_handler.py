@@ -1,5 +1,6 @@
 import logging
 import os
+import shutil
 import subprocess
 import time
 
@@ -9,6 +10,9 @@ import psutil
 from data_access.datafiles import store
 
 logger = logging.getLogger(__name__)
+
+REAPER_MIN_AGE_S = 5
+TIMEOUT_STEAM_SEARCH = 100
 
 INVALID_NAMES = {
     "reaper",
@@ -23,6 +27,20 @@ INVALID_NAMES = {
 def _game_dir(game_path: str) -> str | None:
     """Carpeta del juego: muchos juegos buscan sus archivos relativos a ella."""
     return os.path.dirname(game_path) or None
+
+
+# __________ excepciones lanzadas __________
+class LaunchError(Exception):
+    pass
+
+
+class SteamGameNotLaunchedError(LaunchError):
+    """Se levanta si steam no lanza un juego"""
+
+
+class WineNotInstalledError(LaunchError):
+    """Se lanza cuando se intenta lanzar algo por wine
+    y no esta disponible en el sistema"""
 
 
 class GameRunner:
@@ -40,6 +58,47 @@ class LinuxNativeRunner(GameRunner):
         return subprocess.Popen([game_path], cwd=_game_dir(game_path))
 
 
+class LinuxSteamRunner(GameRunner):
+    def run(self, game_path, steam_appid):
+        subprocess.Popen(["steam", f"steam://rungameid/{steam_appid}"])
+        p = self.find_steam_launch(steam_appid)
+
+        if p is None:
+            raise SteamGameNotLaunchedError("Steam no lanzo el juego")
+
+        return p
+
+    def find_steam_launch(
+        self, appid: str, timeout: float = TIMEOUT_STEAM_SEARCH
+    ) -> psutil.Process | None:
+        deadline = time.monotonic() + timeout
+
+        short_appid = int(appid)
+        if short_appid > 2**32:
+            short_appid = short_appid >> 32
+
+        while time.monotonic() < deadline:
+            for p in psutil.process_iter(["name", "cmdline", "create_time"]):
+                cmd = p.info["cmdline"] or []
+                # esta compilando
+                if any(f"/shadercache/{short_appid}/" in args for args in cmd):
+                    # corro el plazo y sigo
+                    deadline = time.monotonic() + timeout
+                    continue
+
+                # termino de compilar y lanzo el juego real
+                if (
+                    p.info["name"] == "reaper"
+                    and f"AppId={short_appid}" in cmd
+                    and time.time() - p.info["create_time"] >= REAPER_MIN_AGE_S
+                ):
+                    return p
+
+            time.sleep(0.5)
+
+        return None
+
+
 class LinuxWineRunner(GameRunner):
     def __init__(self, wineprefix=None):
         self.wineprefix = wineprefix or os.path.expanduser("~/.wine")
@@ -47,22 +106,21 @@ class LinuxWineRunner(GameRunner):
     def run(self, game_path, steam_appid=None):
         game_exe = os.path.basename(game_path)  # este devuelve con el .exe
 
-        if steam_appid:
-            process = subprocess.Popen(["steam", f"steam://rungameid/{steam_appid}"])
+        env = os.environ.copy()
+        env["WINEPREFIX"] = self.wineprefix
 
-        else:
-            env = os.environ.copy()
-            env["WINEPREFIX"] = self.wineprefix
+        if shutil.which("wine") is None:
+            raise WineNotInstalledError("Wine no esta disponible, ¿Esta instalado?")
 
-            process = subprocess.Popen(
-                ["wine", game_path], env=env, cwd=_game_dir(game_path)
-            )
+        process = subprocess.Popen(
+            ["wine", game_path], env=env, cwd=_game_dir(game_path)
+        )
 
         real_proc = self.find_real_wine_process(process.pid, game_exe)
 
         return real_proc or process
 
-    # al ejecutar desde steam o wine primero se llama a un proceso que va a crear el proceso real del juego...
+    # al ejecutar desde wine primero se llama a un proceso que va a crear el proceso real del juego...
     def find_real_wine_process(self, parent_pid, expected_exe):
         expected_exe = expected_exe.lower()
 
@@ -118,8 +176,11 @@ class LinuxSelector(GameRunner):
         ext = os.path.splitext(game_path)[1].lower()
         needs_wine = ext in [".exe", ".bat", ".cmd"]
 
+        if steam_appid is not None:
+            return LinuxSteamRunner().run(game_path, steam_appid)
+
         if needs_wine:
             wineprefix = store.get_setting("wineprefix", os.path.expanduser("~/.wine"))
-            return LinuxWineRunner(wineprefix).run(game_path, steam_appid)
+            return LinuxWineRunner(wineprefix).run(game_path)
 
         return LinuxNativeRunner().run(game_path)

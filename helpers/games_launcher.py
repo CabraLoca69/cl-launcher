@@ -13,6 +13,7 @@ from data_access.store import Game, Session
 from helpers.safe_threading import safe_thread
 from interface_files.ui_handler import get_event_bus
 from platform_adapters.platform_handler import PlatformHandler
+from platform_adapters.runners_handler import LaunchError
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,14 @@ class GameLauncherController:
                 logger.info("Ya hay un juego en ejecución, no se puede iniciar otro.")
                 return
             runner = PlatformHandler().get("runner")
-            process = runner.run(game.path, steam_appid=game.steam_appid)
+            try:
+                process = runner.run(game.path, steam_appid=game.steam_appid)
+            except LaunchError as e:
+                self.event_bus.notify_game_failed(game.platform, game.name, str(e))
+                return
+            except Exception:
+                logger.exception("Error lanzando el proceso de %s", game.name)
+                return
             session_id = store.start_session(game.id, get_machine_id(), process.pid)
 
         self.event_bus.notify_game_started(game.platform, game.name)

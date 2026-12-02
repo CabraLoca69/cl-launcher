@@ -91,7 +91,8 @@ class FileManager:
         games: list[FoundGame] = []
         folders= store.list_folders(platform_name)
 
-        [games.extend(find_games(f, on_progress, cancelled)) for f in folders]
+        for f in folders:
+           games.extend(find_games(f, on_progress, cancelled))
 
         if cancelled():
             return
