@@ -121,3 +121,25 @@ def test_reused_pid_after_reboot_is_not_the_game():
     """La sesión empezó antes de que existiera el proceso con ese PID: es otro."""
     long_ago = datetime(2020, 1, 1)
     assert not games_launcher.is_session_alive(_session(os.getpid(), long_ago))
+
+
+def test_launch_error_is_reported_and_opens_no_session(store, fake_launch, monkeypatch):
+    from platform_adapters.runners_handler import LaunchError
+
+    def fail(path, steam_appid=None):
+        raise LaunchError("Steam no lanzo el juego")
+
+    monkeypatch.setattr(fake_launch, "run", fail)
+    events = []
+    bus = SimpleNamespace(
+        notify_game_failed=lambda *a: events.append(("failed", *a)),
+        notify_game_started=lambda *a: events.append(("started", *a)),
+        notify_game_closed=lambda *a: events.append(("closed", *a)),
+    )
+    monkeypatch.setattr(GameLauncherController(), "event_bus", bus)
+    store.add_game("steam", "a", "/g/a.exe")
+
+    GameLauncherController().launch_game("a")
+
+    assert events == [("failed", "steam", "a", "Steam no lanzo el juego")]
+    assert store.recent_sessions("steam", "a") == []
