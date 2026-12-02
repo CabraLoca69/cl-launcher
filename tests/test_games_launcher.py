@@ -143,3 +143,125 @@ def test_launch_error_is_reported_and_opens_no_session(store, fake_launch, monke
 
     assert events == [("failed", "steam", "a", "Steam no lanzo el juego")]
     assert store.recent_sessions("steam", "a") == []
+
+
+# --- Lanzamientos lentos (Steam compilando sombreadores) fuera del lock ---
+
+WAIT_S = 2
+
+
+@pytest.fixture
+def slow_runner(fake_launch, monkeypatch):
+    """`run` queda bloqueado hasta `release(path)`, como Steam compilando shaders."""
+    import threading
+
+    started: dict[str, threading.Event] = {}
+    gates: dict[str, threading.Event] = {}
+
+    def gate(path):
+        started.setdefault(path, threading.Event())
+        return gates.setdefault(path, threading.Event())
+
+    def run(path, steam_appid=None):
+        fake_launch.calls.append((path, steam_appid))
+        g = gate(path)
+        started[path].set()
+        g.wait(10)  # tope para que un test roto no cuelgue la suite
+        return SimpleNamespace(pid=DEAD_PID)
+
+    monkeypatch.setattr(fake_launch, "run", run)
+    fake_launch.gate = gate
+    fake_launch.started = lambda path: gate(path) and started[path].wait(WAIT_S)
+    fake_launch.release_all = lambda: [g.set() for g in gates.values()]
+    return fake_launch
+
+
+def _in_thread(store, ctrl, platform, game):
+    import threading
+
+    t = threading.Thread(
+        target=ctrl._run_session, args=(store.get_game(platform, game),)
+    )
+    t.start()
+    return t
+
+
+def test_slow_launch_does_not_block_another_game(store, slow_runner):
+    store.add_game("steam", "a", "/g/a")
+    store.add_game("steam", "b", "/g/b")
+    ctrl = GameLauncherController()
+    ta = _in_thread(store, ctrl, "steam", "a")
+    try:
+        assert slow_runner.started("/g/a")
+        tb = _in_thread(store, ctrl, "steam", "b")
+        assert slow_runner.started("/g/b"), "b quedó esperando el lock de a"
+    finally:
+        slow_runner.release_all()
+        ta.join(WAIT_S)
+        tb.join(WAIT_S)
+
+
+def test_double_launch_while_still_launching_runs_once(store, slow_runner):
+    store.add_game("steam", "a", "/g/a")
+    ctrl = GameLauncherController()
+    t1 = _in_thread(store, ctrl, "steam", "a")
+    try:
+        assert slow_runner.started("/g/a")
+        t2 = _in_thread(store, ctrl, "steam", "a")
+        t2.join(WAIT_S)
+        assert not t2.is_alive(), "el segundo click esperó en vez de volver"
+        assert slow_runner.calls == [("/g/a", None)]
+    finally:
+        slow_runner.release_all()
+        t1.join(WAIT_S)
+        t2.join(WAIT_S)
+    assert len(store.recent_sessions("steam", "a")) == 1
+
+
+def test_single_game_mode_counts_a_game_still_launching(store, slow_runner):
+    store.set_setting("allow_multiple_games", False)
+    store.add_game("steam", "a", "/g/a")
+    store.add_game("steam", "b", "/g/b")
+    ctrl = GameLauncherController()
+    ta = _in_thread(store, ctrl, "steam", "a")
+    try:
+        assert slow_runner.started("/g/a")
+        tb = _in_thread(store, ctrl, "steam", "b")
+        tb.join(WAIT_S)
+        assert not tb.is_alive()
+        assert ("/g/b", None) not in slow_runner.calls
+    finally:
+        slow_runner.release_all()
+        ta.join(WAIT_S)
+        tb.join(WAIT_S)
+
+
+@pytest.mark.parametrize("error", ["launch", "unexpected"])
+def test_failed_launch_frees_the_game_for_a_retry(
+    store, fake_launch, monkeypatch, error
+):
+    from platform_adapters.runners_handler import LaunchError
+
+    ok_run = fake_launch.run
+
+    def fail_once(path, steam_appid=None):
+        monkeypatch.setattr(fake_launch, "run", ok_run)
+        raise LaunchError("no") if error == "launch" else RuntimeError("boom")
+
+    monkeypatch.setattr(fake_launch, "run", fail_once)
+    monkeypatch.setattr(
+        GameLauncherController(),
+        "event_bus",
+        SimpleNamespace(
+            notify_game_failed=lambda *a: None,
+            notify_game_started=lambda *a: None,
+            notify_game_closed=lambda *a: None,
+        ),
+    )
+    store.add_game("steam", "a", "/g/a")
+
+    GameLauncherController().launch_game("a")  # falla
+    GameLauncherController().launch_game("a")  # reintento
+
+    assert fake_launch.calls == [("/g/a", None)]  # el primero no registra
+    assert len(store.recent_sessions("steam", "a")) == 1
