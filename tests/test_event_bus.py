@@ -82,3 +82,12 @@ def test_game_failed_carries_the_reason():
     bus.notify_game_failed("steam", "a", "Wine no está disponible")
     assert got == [("steam", "a", "Wine no está disponible")]
     NullEventBus().notify_game_failed("steam", "a", "x")  # sin UI (--launch) no rompe
+
+
+def test_game_compiling_is_emitted():
+    bus = QtEventBus()
+    got = []
+    bus.game_compiling.connect(lambda *args: got.append(args))
+    bus.notify_game_compiling("steam", "a")
+    assert got == [("steam", "a")]
+    NullEventBus().notify_game_compiling("steam", "a")  # sin UI (--launch) no rompe

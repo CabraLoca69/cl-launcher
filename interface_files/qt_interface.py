@@ -936,6 +936,7 @@ class PlatformTab(QWidget):
         right.setLayout(_layered(self.dots, self.right_stack))
         get_event_bus().game_started.connect(self._celebrate)
         get_event_bus().game_failed.connect(self._launch_failed)
+        get_event_bus().game_compiling.connect(self._launch_compiling)
 
         layout.addWidget(sidebar)
         layout.addWidget(right)
@@ -1037,6 +1038,11 @@ class PlatformTab(QWidget):
         """El juego no se pudo lanzar: el motivo va a la barra de consola."""
         if platform_name == self.platform_name:
             self.console.emit(f"✗ {game_name}: {reason}")
+
+    def _launch_compiling(self, platform_name: str, game_name: str) -> None:
+        """Steam compila sombreadores: el juego tarda en abrir, pero no se colgó."""
+        if platform_name == self.platform_name:
+            self.console.emit(f"⚙ {game_name}: compilando sombreadores…")
 
     def _on_game_double_clicked(self, item: QTreeWidgetItem, _col: int):
         self.launch_game(item.text(0))

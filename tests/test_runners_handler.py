@@ -81,8 +81,10 @@ def scans(monkeypatch):
     return photos
 
 
-def find(appid, timeout=10):
-    return LinuxSteamRunner().find_steam_launch(appid, timeout=timeout)
+def find(appid, timeout=10, on_compiling=None):
+    return LinuxSteamRunner().find_steam_launch(
+        appid, timeout=timeout, on_compiling=on_compiling
+    )
 
 
 def test_finds_the_reaper_of_the_game(scans):
@@ -133,3 +135,23 @@ def test_run_raises_when_steam_never_launches(scans, monkeypatch):
     with pytest.raises(LaunchError):
         LinuxSteamRunner().run("/g/game", VALHEIM)
     assert launched == [["steam", f"steam://rungameid/{VALHEIM}"]]
+
+
+def test_compiling_shaders_is_announced_once(scans):
+    """El aviso sale una sola vez, aunque se vea compilando en muchas vueltas."""
+    calls = []
+    scans.extend([[fossilize(VALHEIM), fossilize(VALHEIM)]] * 30 + [[reaper(VALHEIM)]])
+    find(VALHEIM, on_compiling=lambda: calls.append(1))
+    assert calls == [1]
+
+
+def test_no_announcement_without_shaders(scans):
+    calls = []
+    scans.extend([[fossilize("8929701")]] * 3 + [[reaper(VALHEIM)]])
+    find(VALHEIM, on_compiling=lambda: calls.append(1))
+    assert calls == []
+
+
+def test_announcement_is_optional(scans):
+    scans.extend([[fossilize(VALHEIM)]] * 3 + [[reaper(VALHEIM)]])
+    assert find(VALHEIM) is not None  # sin callback no rompe

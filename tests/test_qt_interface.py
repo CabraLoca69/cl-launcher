@@ -691,3 +691,12 @@ def test_launch_failure_is_said_in_the_console_of_its_tab(store, bus, no_icons):
     bus.notify_game_failed("otra", "a", "no")  # otra plataforma: no es de esta pestaña
     bus.notify_game_failed("steam", "a", "Wine no está disponible")
     assert said == ["✗ a: Wine no está disponible"]
+
+
+def test_compiling_shaders_is_said_in_the_console_of_its_tab(store, bus, no_icons):
+    tab = _tab(store)
+    said = []
+    tab.console.connect(said.append)
+    bus.notify_game_compiling("otra", "a")
+    bus.notify_game_compiling("steam", "a")
+    assert said == ["⚙ a: compilando sombreadores…"]

@@ -13,6 +13,7 @@ class QtEventBus(QObject):
     game_closed = Signal(str, str)
     game_started = Signal(str, str)
     game_failed = Signal(str, str, str)  # plataforma, juego, motivo
+    game_compiling = Signal(str, str)  # Steam compila sombreadores antes de abrir
 
     def __init__(self):
         super().__init__()
@@ -41,6 +42,9 @@ class QtEventBus(QObject):
 
     def notify_game_failed(self, platform_name, game_name, reason):
         self.game_failed.emit(platform_name, game_name, reason)
+
+    def notify_game_compiling(self, platform_name, game_name):
+        self.game_compiling.emit(platform_name, game_name)
 
     def watch_external(self):
         """Busca juegos lanzados desde otro proceso (accesos directos con --launch).
@@ -93,4 +97,7 @@ class NullEventBus:
         pass
 
     def notify_game_failed(self, platform_name, game_name, reason):
+        pass
+
+    def notify_game_compiling(self, platform_name, game_name):
         pass

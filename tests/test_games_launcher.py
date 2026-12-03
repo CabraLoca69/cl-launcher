@@ -16,7 +16,7 @@ def fake_launch(monkeypatch):
     """Corre la partida de forma síncrona con un runner falso que 'termina' al instante."""
     runner = SimpleNamespace(calls=[])
 
-    def run(path, steam_appid=None):
+    def run(path, steam_appid=None, on_compiling=None):
         runner.calls.append((path, steam_appid))
         return SimpleNamespace(pid=DEAD_PID)
 
@@ -126,7 +126,7 @@ def test_reused_pid_after_reboot_is_not_the_game():
 def test_launch_error_is_reported_and_opens_no_session(store, fake_launch, monkeypatch):
     from platform_adapters.runners_handler import LaunchError
 
-    def fail(path, steam_appid=None):
+    def fail(path, steam_appid=None, on_compiling=None):
         raise LaunchError("Steam no lanzo el juego")
 
     monkeypatch.setattr(fake_launch, "run", fail)
@@ -162,7 +162,7 @@ def slow_runner(fake_launch, monkeypatch):
         started.setdefault(path, threading.Event())
         return gates.setdefault(path, threading.Event())
 
-    def run(path, steam_appid=None):
+    def run(path, steam_appid=None, on_compiling=None):
         fake_launch.calls.append((path, steam_appid))
         g = gate(path)
         started[path].set()
@@ -244,7 +244,7 @@ def test_failed_launch_frees_the_game_for_a_retry(
 
     ok_run = fake_launch.run
 
-    def fail_once(path, steam_appid=None):
+    def fail_once(path, steam_appid=None, on_compiling=None):
         monkeypatch.setattr(fake_launch, "run", ok_run)
         raise LaunchError("no") if error == "launch" else RuntimeError("boom")
 
@@ -265,3 +265,25 @@ def test_failed_launch_frees_the_game_for_a_retry(
 
     assert fake_launch.calls == [("/g/a", None)]  # el primero no registra
     assert len(store.recent_sessions("steam", "a")) == 1
+
+
+def test_compiling_shaders_reaches_the_bus(store, fake_launch, monkeypatch):
+    """El runner avisa por callback; el controlador lo traduce a evento del bus."""
+
+    def run(path, steam_appid=None, on_compiling=None):
+        on_compiling()
+        return SimpleNamespace(pid=DEAD_PID)
+
+    monkeypatch.setattr(fake_launch, "run", run)
+    events = []
+    bus = SimpleNamespace(
+        notify_game_compiling=lambda *a: events.append(("compiling", *a)),
+        notify_game_started=lambda *a: events.append(("started", *a)),
+        notify_game_closed=lambda *a: events.append(("closed", *a)),
+    )
+    monkeypatch.setattr(GameLauncherController(), "event_bus", bus)
+    store.add_game("steam", "a", "/g/a.exe")
+
+    GameLauncherController().launch_game("a")
+
+    assert events[:2] == [("compiling", "steam", "a"), ("started", "steam", "a")]
