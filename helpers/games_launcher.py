@@ -72,6 +72,7 @@ class GameLauncherController:
             return
         self.lock = threading.Lock()
         self.event_bus = get_event_bus()
+        self.launching: set[tuple[str, str]] = set()
         GameLauncherController._initialized = True
 
     def launch_game(self, game_name: str, platform_name: str | None = None) -> None:
@@ -91,24 +92,34 @@ class GameLauncherController:
 
     def _run_session(self, game: Game) -> None:
         with self.lock:
-            if store.open_session_for(game.platform, game.name):
-                return  # ya está corriendo (ej. doble click)
+            if (store.open_session_for(game.platform, game.name) or
+                (game.name, game.platform) in self.launching
+            ):
+                return  # ya está corriendo o por correr(ej. doble click)
             if (
                 not store.get_setting("allow_multiple_games", True)
-                and store.open_sessions()
+                and (store.open_sessions() or self.launching)
             ):
                 logger.info("Ya hay un juego en ejecución, no se puede iniciar otro.")
                 return
-            runner = PlatformHandler().get("runner")
-            try:
-                process = runner.run(game.path, steam_appid=game.steam_appid)
-            except LaunchError as e:
-                self.event_bus.notify_game_failed(game.platform, game.name, str(e))
-                return
-            except Exception:
-                logger.exception("Error lanzando el proceso de %s", game.name)
-                return
+            
+            self.launching.add((game.name, game.platform)) 
+
+        runner = PlatformHandler().get("runner")
+        try:
+            process = runner.run(game.path, steam_appid=game.steam_appid, on_compiling=lambda: self.event_bus.notify_game_compiling(game.platform, game.name))
+        except LaunchError as e:
+            self.event_bus.notify_game_failed(game.platform, game.name, str(e))
+            return
+        except Exception:
+            logger.exception("Error lanzando el proceso de %s", game.name)
+            return
+        else:
             session_id = store.start_session(game.id, get_machine_id(), process.pid)
+        finally:
+            with self.lock:
+                self.launching.discard((game.name, game.platform))
+            
 
         self.event_bus.notify_game_started(game.platform, game.name)
         started = time.time()  # reloj de pared: el tiempo suspendido también cuenta

@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import time
+from collections.abc import Callable
 
 import psutil
 
@@ -11,8 +12,10 @@ from data_access.datafiles import store
 
 logger = logging.getLogger(__name__)
 
+type Compiling = Callable[[], None] | None
+
 REAPER_MIN_AGE_S = 5
-TIMEOUT_STEAM_SEARCH = 100
+TIMEOUT_STEAM_SEARCH = 60
 
 INVALID_NAMES = {
     "reaper",
@@ -44,24 +47,24 @@ class WineNotInstalledError(LaunchError):
 
 
 class GameRunner:
-    def run(self, game_path: str, steam_appid: str | None = None):
+    def run(self, game_path: str, steam_appid: str | None = None, on_compiling : Compiling = None):
         raise NotImplementedError
 
 
 class WindowsRunner(GameRunner):
-    def run(self, game_path, steam_appid=None):
+    def run(self, game_path, steam_appid=None, on_compiling = None):
         return subprocess.Popen(game_path, cwd=_game_dir(game_path))
 
 
 class LinuxNativeRunner(GameRunner):
-    def run(self, game_path, steam_appid=None):
+    def run(self, game_path, steam_appid=None, on_compiling = None):
         return subprocess.Popen([game_path], cwd=_game_dir(game_path))
 
 
 class LinuxSteamRunner(GameRunner):
-    def run(self, game_path, steam_appid):
+    def run(self, game_path, steam_appid, on_compiling = None):
         subprocess.Popen(["steam", f"steam://rungameid/{steam_appid}"])
-        p = self.find_steam_launch(steam_appid)
+        p = self.find_steam_launch(steam_appid, on_compiling=on_compiling)
 
         if p is None:
             raise SteamGameNotLaunchedError("Steam no lanzo el juego")
@@ -69,10 +72,12 @@ class LinuxSteamRunner(GameRunner):
         return p
 
     def find_steam_launch(
-        self, appid: str, timeout: float = TIMEOUT_STEAM_SEARCH
+        self, appid: str, timeout: float = TIMEOUT_STEAM_SEARCH , on_compiling: Compiling = None
     ) -> psutil.Process | None:
+
         deadline = time.monotonic() + timeout
 
+        flag_aviso = False
         short_appid = int(appid)
         if short_appid > 2**32:
             short_appid = short_appid >> 32
@@ -84,6 +89,11 @@ class LinuxSteamRunner(GameRunner):
                 if any(f"/shadercache/{short_appid}/" in args for args in cmd):
                     # corro el plazo y sigo
                     deadline = time.monotonic() + timeout
+
+                    if not flag_aviso and on_compiling is not None:
+                        flag_aviso = True
+                        on_compiling()
+
                     continue
 
                 # termino de compilar y lanzo el juego real
@@ -103,7 +113,7 @@ class LinuxWineRunner(GameRunner):
     def __init__(self, wineprefix=None):
         self.wineprefix = wineprefix or os.path.expanduser("~/.wine")
 
-    def run(self, game_path, steam_appid=None):
+    def run(self, game_path, steam_appid=None, on_compiling = None):
         game_exe = os.path.basename(game_path)  # este devuelve con el .exe
 
         env = os.environ.copy()
@@ -172,12 +182,12 @@ class LinuxWineRunner(GameRunner):
 
 
 class LinuxSelector(GameRunner):
-    def run(self, game_path, steam_appid=None):
+    def run(self, game_path, steam_appid=None, on_compiling=None):
         ext = os.path.splitext(game_path)[1].lower()
         needs_wine = ext in [".exe", ".bat", ".cmd"]
 
         if steam_appid is not None:
-            return LinuxSteamRunner().run(game_path, steam_appid)
+            return LinuxSteamRunner().run(game_path, steam_appid, on_compiling)
 
         if needs_wine:
             wineprefix = store.get_setting("wineprefix", os.path.expanduser("~/.wine"))
