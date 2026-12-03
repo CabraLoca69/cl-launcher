@@ -1,4 +1,4 @@
-certifi==2026.4.22
+certifi==2026.10.18
 cffi==2.0.0
 charset-normalizer==3.4.7
 cryptography==50.0.0
@@ -8,15 +8,15 @@ google-auth==2.53.0
 google-auth-httplib2==0.4.0
 google-auth-oauthlib==1.4.0
 googleapis-common-protos==1.75.0
-httplib2==0.31.2
+httplib2==0.32.0
 idna==3.15
-oauthlib==3.3.1
+oauthlib==4.0.1
 packaging==26.2
-pillow==12.2.0
+pillow==13.0.0
 proto-plus==1.28.0
 protobuf==7.34.1
 psutil==7.2.2
-pyasn1==0.6.4
+pyasn1==0.6.5
 pyasn1_modules==0.4.2
 pycparser==3.0
 pyparsing==3.3.2
@@ -27,5 +27,5 @@ requests==2.34.2
 requests-oauthlib==2.0.0
 shiboken6==6.11.1
 uritemplate==4.2.0
-urllib3==2.7.0
+urllib3==2.8.0
 pywin32==312; sys_platform == "win32"
