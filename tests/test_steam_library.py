@@ -222,3 +222,124 @@ def test_find_games_skips_games_not_on_disk_or_without_exe(library, detector):
 
 def test_steam_tools_are_known():
     assert {"228980", "1070560"} <= set(steam_library.STEAM_TOOLS)
+
+
+# ---------------- libraryfolders.vdf: varios discos ----------------
+FOLDER = """\t"{i}"
+\t{{
+\t\t"path"\t\t"{path}"
+\t\t"label"\t\t""
+\t\t"contentid"\t\t"2185638898032424308"
+\t\t"apps"
+\t\t{{
+\t\t\t"892970"\t\t"321863347"
+\t\t}}
+\t}}
+"""
+
+
+def _libraryfolders(steamapps: Path, *paths: str) -> None:
+    """Como lo escribe Steam: una entrada por biblioteca, la principal incluida."""
+    body = "".join(FOLDER.format(i=i, path=p) for i, p in enumerate(paths))
+    text = f'"libraryfolders"\n{{\n{body}}}\n'
+    (steamapps / "libraryfolders.vdf").write_text(text, encoding="utf-8")
+
+
+@pytest.fixture
+def two_disks(tmp_path):
+    """Steam en `root` (solo herramientas) y los juegos en otro disco, `disk2`."""
+    main = tmp_path / "root" / "steamapps"
+    _game(main, "228980", "Steamworks Common Redistributables",
+          "Steamworks Shared", "vcredist.exe")  # fmt: skip
+    _game(main, "526870", "Satisfactory", "Satisfactory", "FactoryGameSteam.exe")
+    other = tmp_path / "disk2" / "steamapps"
+    _game(other, "892970", "Valheim", "Valheim", "valheim.exe")
+    _libraryfolders(main, str(main.parent), str(other.parent))
+    return main, other
+
+
+def test_library_folders_lists_every_path(tmp_path):
+    steamapps = tmp_path / "root" / "steamapps"
+    steamapps.mkdir(parents=True)
+    _libraryfolders(steamapps, "/home/x/.local/share/Steam", "/mnt/disk2/steam")
+    assert steam_library.library_folders(steamapps) == [
+        Path("/home/x/.local/share/Steam"),
+        Path("/mnt/disk2/steam"),
+    ]
+
+
+def test_library_folders_unescapes_windows_paths(tmp_path):
+    r"""En Windows Steam escribe `C:\\Program Files (x86)\\Steam` (barras escapadas)."""
+    steamapps = tmp_path / "steamapps"
+    steamapps.mkdir()
+    _libraryfolders(steamapps, r"C:\\Program Files (x86)\\Steam", r"D:\\SteamLibrary")
+    paths = [str(p) for p in steam_library.library_folders(steamapps)]
+    assert paths == [r"C:\Program Files (x86)\Steam", r"D:\SteamLibrary"]
+
+
+def test_library_folders_without_file_is_empty(tmp_path):
+    """Una biblioteca secundaria no tiene `libraryfolders.vdf`."""
+    (tmp_path / "steamapps").mkdir()
+    assert steam_library.library_folders(tmp_path / "steamapps") == []
+
+
+def test_library_folders_unreadable_file_is_empty(tmp_path, caplog):
+    steamapps = tmp_path / "steamapps"
+    steamapps.mkdir()
+    (steamapps / "libraryfolders.vdf").write_bytes(b"\xff\xfe\x00roto")
+    with caplog.at_level(logging.WARNING):
+        assert steam_library.library_folders(steamapps) == []
+    assert "libraryfolders.vdf" in caplog.text
+
+
+def _names(games):
+    return sorted(g[0] for g in games)
+
+
+@pytest.mark.parametrize("chosen", ["root", "root/steamapps"])
+def test_steam_root_brings_games_of_every_disk(two_disks, tmp_path, detector, chosen):
+    main, other = two_disks
+    games = steam_library.find_steam_games(main, str(tmp_path / chosen), detector)
+    assert sorted(games) == [
+        ("Satisfactory", str(main / "common" / "Satisfactory" / "FactoryGameSteam.exe"), "526870"),
+        ("Valheim", str(other / "common" / "Valheim" / "valheim.exe"), "892970"),
+    ]  # fmt: skip
+
+
+def test_main_library_is_not_scanned_twice(two_disks, tmp_path, detector):
+    """La principal también figura en el archivo: sus juegos no se repiten."""
+    main, _ = two_disks
+    games = steam_library.find_steam_games(main, str(main.parent), detector)
+    assert _names(games) == ["Satisfactory", "Valheim"]
+
+
+def test_one_game_folder_still_brings_only_that_game(two_disks, detector):
+    main, _ = two_disks
+    folder = main / "common" / "Satisfactory"
+    games = steam_library.find_steam_games(main, str(folder), detector)
+    assert _names(games) == ["Satisfactory"]
+
+
+def test_secondary_library_alone_brings_only_its_games(two_disks, detector):
+    _, other = two_disks
+    games = steam_library.find_steam_games(other, str(other.parent), detector)
+    assert _names(games) == ["Valheim"]
+
+
+def test_missing_disk_is_skipped(two_disks, tmp_path, detector):
+    """Un disco desconectado sigue en el archivo: se saltea sin romper."""
+    main, other = two_disks
+    _libraryfolders(main, str(main.parent), str(other.parent), "/no/montado")
+    games = steam_library.find_steam_games(main, str(main.parent), detector)
+    assert _names(games) == ["Satisfactory", "Valheim"]
+
+
+def test_cancel_stops_before_the_next_disk(two_disks, detector):
+    main, _ = two_disks
+    seen = []
+    games = steam_library.find_steam_games(
+        main, str(main.parent), detector,
+        on_progress=seen.append, cancelled=lambda: len(seen) >= 1,
+    )  # fmt: skip
+    assert games == []
+    assert len(seen) == 1
