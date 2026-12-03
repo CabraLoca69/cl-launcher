@@ -112,6 +112,8 @@ class GameLauncherController:
             self.event_bus.notify_game_failed(game.platform, game.name, str(e))
             return
         except Exception:
+            aviso = "No se pudo lanzar el juego, revisar el log"
+            self.event_bus.notify_game_failed(game.platform, game.name, aviso)
             logger.exception("Error lanzando el proceso de %s", game.name)
             return
         else:
