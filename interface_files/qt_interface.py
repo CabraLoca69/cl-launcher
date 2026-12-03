@@ -217,7 +217,8 @@ class ScanStatus(QWidget):
         layout.addWidget(self.cancel_btn)
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
-        self._hide_timer.timeout.connect(self.hide)
+        self._hide_timer.timeout.connect(self._rest)
+        self._notice = ""
         self._pending: str | None = None
         self._count = 0
         self._progress_timer = QTimer(self)
@@ -290,13 +291,31 @@ class ScanStatus(QWidget):
         self.label.setText("^C  cancelando…")
 
     def finish(self, text: str) -> None:
+        self._show_text(text)
+        self._hide_timer.start(STATUS_HIDE_MS)
+
+    def set_notice(self, text: str) -> None:
+        """Aviso fijo: queda hasta que se cambie (`""` lo saca). Un escaneo o un mensaje
+        lo tapan mientras duran, y después vuelve."""
+        self._notice = text
+        busy = self._task is not None or self._progress_timer.isActive()
+        if not busy and not self._hide_timer.isActive():
+            self._rest()
+
+    def _rest(self) -> None:
+        """Lo que se ve cuando no hay escaneo ni mensaje: el aviso fijo, o nada."""
+        if self._notice:
+            self._show_text(self._notice)
+        else:
+            self.hide()
+
+    def _show_text(self, text: str) -> None:
         self._progress_timer.stop()
         self.diamond.hide()
         self.cancel_btn.hide()
         self.count_label.hide()
         self.label.setText(text)
         self.show()
-        self._hide_timer.start(STATUS_HIDE_MS)
 
 
 def _short_path(folder: str) -> str:
@@ -936,7 +955,6 @@ class PlatformTab(QWidget):
         right.setLayout(_layered(self.dots, self.right_stack))
         get_event_bus().game_started.connect(self._celebrate)
         get_event_bus().game_failed.connect(self._launch_failed)
-        get_event_bus().game_compiling.connect(self._launch_compiling)
 
         layout.addWidget(sidebar)
         layout.addWidget(right)
@@ -1038,11 +1056,6 @@ class PlatformTab(QWidget):
         """El juego no se pudo lanzar: el motivo va a la barra de consola."""
         if platform_name == self.platform_name:
             self.console.emit(f"✗ {game_name}: {reason}")
-
-    def _launch_compiling(self, platform_name: str, game_name: str) -> None:
-        """Steam compila sombreadores: el juego tarda en abrir, pero no se colgó."""
-        if platform_name == self.platform_name:
-            self.console.emit(f"⚙ {game_name}: compilando sombreadores…")
 
     def _on_game_double_clicked(self, item: QTreeWidgetItem, _col: int):
         self.launch_game(item.text(0))
@@ -1493,6 +1506,13 @@ class MainWindow(QMainWindow):
         self.scan_status = ScanStatus(bar=True)  # debajo de las sesiones: no se pisan
         root_layout.addWidget(self.scan_status)
 
+        # Juegos que Steam está compilando: el aviso queda hasta que abren o fallan
+        self._compiling: list[tuple[str, str]] = []
+        bus = get_event_bus()
+        bus.game_compiling.connect(self._compiling_started)
+        bus.game_started.connect(self._compiling_ended)
+        bus.game_failed.connect(self._compiling_ended)
+
         # Easter egg: muchos clicks en zonas vacías enojan a los puntos
         self.empty_dots.calmed.connect(self._dots_calmed)
         self.click_rage = easter_eggs.ClickRage(self)
@@ -1548,6 +1568,21 @@ class MainWindow(QMainWindow):
         """Mensaje en la barra de consola, salvo que esté mostrando un escaneo."""
         if not self._scanning:
             self.scan_status.finish(text)
+
+    def _compiling_started(self, platform_name: str, game_name: str) -> None:
+        self._compiling.append((platform_name, game_name))
+        self._show_compiling()
+
+    def _compiling_ended(self, platform_name: str, game_name: str, _reason="") -> None:
+        if (platform_name, game_name) in self._compiling:
+            self._compiling.remove((platform_name, game_name))
+            self._show_compiling()
+
+    def _show_compiling(self) -> None:
+        games = ", ".join(game for _platform, game in self._compiling)
+        self.scan_status.set_notice(
+            f"⚙ {games}: compilando sombreadores…" if games else ""
+        )
 
     def _visible_dots(self) -> brand.DotField:
         tab = self.tab_widget.currentWidget()

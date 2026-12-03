@@ -693,10 +693,103 @@ def test_launch_failure_is_said_in_the_console_of_its_tab(store, bus, no_icons):
     assert said == ["✗ a: Wine no está disponible"]
 
 
-def test_compiling_shaders_is_said_in_the_console_of_its_tab(store, bus, no_icons):
-    tab = _tab(store)
-    said = []
-    tab.console.connect(said.append)
-    bus.notify_game_compiling("otra", "a")
+@pytest.fixture
+def compiling(bus, no_icons, monkeypatch):
+    """Ventana con el juego `a` compilando; los mensajes comunes duran 20 ms."""
+    monkeypatch.setattr(qt_interface, "STATUS_HIDE_MS", 20)
+    win = qt_interface.MainWindow()
     bus.notify_game_compiling("steam", "a")
-    assert said == ["⚙ a: compilando sombreadores…"]
+    return win, win.scan_status
+
+
+COMPILING_A = "⚙ a: compilando sombreadores…"
+
+
+def test_compiling_notice_stays_until_the_game_opens(store, bus, compiling):
+    win, status = compiling
+    QTest.qWait(60)  # un mensaje común ya se habría ido
+    assert status.isVisibleTo(win) and status.label.text() == COMPILING_A
+    assert not status.cancel_btn.isVisibleTo(status)  # no es un escaneo
+    bus.notify_game_started("steam", "a")
+    assert not status.isVisibleTo(win)
+
+
+def test_compiling_notice_comes_back_after_another_message(store, bus, compiling):
+    win, status = compiling
+    win._say("hola")
+    assert status.label.text() == "hola"
+    _wait(lambda: status.label.text() == COMPILING_A)
+    assert status.isVisibleTo(win)
+
+
+def test_compiling_notice_goes_away_if_the_launch_fails(store, bus, compiling):
+    win, status = compiling
+    bus.notify_game_failed("steam", "a", "Steam no lanzo el juego")
+    assert not status.isVisibleTo(win)
+
+
+def test_compiling_notice_lists_every_game(store, bus, compiling):
+    _win, status = compiling
+    bus.notify_game_compiling("steam", "b")
+    assert status.label.text() == "⚙ a, b: compilando sombreadores…"
+    bus.notify_game_started("steam", "b")
+    assert status.label.text() == COMPILING_A
+
+
+def test_compiling_notice_does_not_cover_a_running_scan(
+    store, bus, no_icons, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(qt_interface, "STATUS_HIDE_MS", 20)
+    monkeypatch.setattr(
+        qt_interface, "ask_platform_folder", lambda _win: ("nueva", str(tmp_path))
+    )
+    win = qt_interface.MainWindow()
+    monkeypatch.setattr(win.file_manager, "add_platform", _scan_until_cancelled)
+    status = win.scan_status
+    win.add_platform()
+    _wait(lambda: "Valheim" in status.label.text())
+
+    bus.notify_game_compiling("steam", "a")
+    assert "Valheim" in status.label.text()  # la línea del escaneo sigue
+    assert status.cancel_btn.isVisibleTo(status)
+
+    status.cancel_btn.click()
+    _wait(lambda: not win._scanning)
+    _wait(lambda: status.label.text() == COMPILING_A)  # el aviso aparece al terminar
+    assert not status.cancel_btn.isVisibleTo(status)
+
+
+def test_launch_failure_in_an_open_tab_is_shown_and_clears_the_notice(
+    store, bus, no_icons, monkeypatch
+):
+    monkeypatch.setattr(qt_interface, "STATUS_HIDE_MS", 20)
+    store.add_platform("steam")
+    store.add_game("steam", "a", "/a")
+    win = qt_interface.MainWindow()
+    _wait(lambda: win.tab_widget.count() == 1)  # las pestañas cargan en segundo plano
+    status = win.scan_status
+    bus.notify_game_compiling("steam", "a")
+    assert status.label.text() == COMPILING_A
+
+    bus.notify_game_failed("steam", "a", "Wine no está disponible")
+    assert status.label.text() == "✗ a: Wine no está disponible"
+
+    QTest.qWait(80)  # el motivo se va y el aviso de compilación no vuelve
+    assert not status.isVisibleTo(win)
+
+
+def test_compiling_notice_follows_signals_from_another_thread(
+    store, bus, no_icons, monkeypatch
+):
+    win = qt_interface.MainWindow()
+    status = win.scan_status
+
+    def run(emit):
+        thread = threading.Thread(target=emit, args=("steam", "a"))
+        thread.start()
+        thread.join()
+
+    run(bus.notify_game_compiling)
+    _wait(lambda: status.label.text() == COMPILING_A)
+    run(bus.notify_game_started)
+    _wait(lambda: not status.isVisibleTo(win))
