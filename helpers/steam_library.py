@@ -94,6 +94,28 @@ def _read_manifest(path: Path) -> SteamApp | None:
     return SteamApp(appid, name, installdir)
 
 
+def library_folders(steamapps: Path) -> list[Path]:
+    vdf= steamapps/"libraryfolders.vdf"
+    if not vdf.is_file():
+        return []
+
+    try: 
+        text = (vdf).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        logger.warning("No se pudo leer %s: %s", vdf, e)
+        return []
+    
+    return _steam_paths(text)
+
+    
+def _steam_paths(text : str) -> list[Path]:
+    """Busca todos los paths en el libraryfolders.vdf de steam root """
+    paths = []
+    for path in re.findall(r'"path"\s+"([^"]*)"', text):
+        paths.append(Path(str(path).replace('\\\\', '\\')))
+    return paths
+
+
 def main_executable(
     game_dir: Path, app_name: str, detector: ExecutableDetector
 ) -> str | None:
@@ -131,8 +153,36 @@ def find_steam_games(
     on_progress: Progress = None,
     cancelled: Cancelled = lambda: False,
 ) -> list[tuple[str, str, str]]:
+
+    if Path(folder) in (steamapps, steamapps.parent):
+        steam_paths = library_folders(steamapps)
+        if steam_paths:
+            games = []
+            for path in steam_paths:
+                if not path.is_dir():
+                    continue
+            
+                games.extend(_scan_library(path/"steamapps", str(path), detector, on_progress, cancelled))
+
+                if cancelled():
+                    return []
+            
+            return games
+
+    return _scan_library(steamapps, folder, detector, on_progress, cancelled)
+    
+
+def _scan_library(
+    steamapps: Path,
+    folder: str,
+    detector: ExecutableDetector,
+    on_progress: Progress = None,
+    cancelled: Cancelled = lambda: False,
+) -> list[tuple[str, str, str]]:
+    
     selected_path = Path(folder)
     found_games = []
+
     for app in read_manifests(steamapps):
         # reviso si me cancelaron, devuelve lista vacia
         if cancelled():
