@@ -152,13 +152,24 @@ class GameLauncherController:
             logger.warning("No hay una sesión en curso para '%s'.", game_name)
             return
         try:
-            psutil.Process(session.pid).terminate()
-            logger.info(
-                "Juego '%s' (%s) cerrado forzosamente.", game_name, platform_name
-            )
+            proc= psutil.Process(session.pid)
+            sons= proc.children(recursive=True)
+            proc.terminate()
+            for son in sons:
+                try:
+                    son.terminate()
+                except psutil.NoSuchProcess:
+                    pass
+            
+                    
         except psutil.NoSuchProcess:
             logger.warning(
                 "El proceso %s ya no existía al intentar cerrarlo.", session.pid
             )
         except Exception:
             logger.exception("Error al cerrar el juego '%s'", game_name)
+        
+        def _log(self):
+            logger.info(
+                "Juego '%s' (%s) cerrado forzosamente.", game_name, platform_name
+            )
