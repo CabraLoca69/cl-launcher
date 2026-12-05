@@ -92,22 +92,28 @@ class GameLauncherController:
 
     def _run_session(self, game: Game) -> None:
         with self.lock:
-            if (store.open_session_for(game.platform, game.name) or
-                (game.name, game.platform) in self.launching
+            if (
+                store.open_session_for(game.platform, game.name)
+                or (game.name, game.platform) in self.launching
             ):
                 return  # ya está corriendo o por correr(ej. doble click)
-            if (
-                not store.get_setting("allow_multiple_games", True)
-                and (store.open_sessions() or self.launching)
+            if not store.get_setting("allow_multiple_games", True) and (
+                store.open_sessions() or self.launching
             ):
                 logger.info("Ya hay un juego en ejecución, no se puede iniciar otro.")
                 return
-            
-            self.launching.add((game.name, game.platform)) 
+
+            self.launching.add((game.name, game.platform))
 
         runner = PlatformHandler().get("runner")
         try:
-            process = runner.run(game.path, steam_appid=game.steam_appid, on_compiling=lambda: self.event_bus.notify_game_compiling(game.platform, game.name))
+            process = runner.run(
+                game.path,
+                steam_appid=game.steam_appid,
+                on_compiling=lambda: self.event_bus.notify_game_compiling(
+                    game.platform, game.name
+                ),
+            )
         except LaunchError as e:
             self.event_bus.notify_game_failed(game.platform, game.name, str(e))
             return
@@ -121,7 +127,6 @@ class GameLauncherController:
         finally:
             with self.lock:
                 self.launching.discard((game.name, game.platform))
-            
 
         self.event_bus.notify_game_started(game.platform, game.name)
         started = time.time()  # reloj de pared: el tiempo suspendido también cuenta
@@ -151,21 +156,28 @@ class GameLauncherController:
         if session is None or session.pid is None:
             logger.warning("No hay una sesión en curso para '%s'.", game_name)
             return
+        if not is_session_alive(session):
+            logger.warning(
+                "No se cierra '%s': el proceso %s ya no es el juego (terminó o el PID es de otro programa).",
+                game_name,
+                session.pid,
+            )
+            return
         try:
-            proc= psutil.Process(session.pid)
-            sons= proc.children(recursive=True)
+            proc = psutil.Process(session.pid)
+            sons = proc.children(recursive=True)
             for son in sons:
                 try:
                     son.terminate()
                 except psutil.NoSuchProcess:
                     pass
+
             proc.terminate()
-            
+
             logger.info(
                 "Juego '%s' (%s) cerrado forzosamente.", game_name, platform_name
             )
-            
-                    
+
         except psutil.NoSuchProcess:
             logger.warning(
                 "El proceso %s ya no existía al intentar cerrarlo.", session.pid

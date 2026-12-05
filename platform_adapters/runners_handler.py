@@ -47,22 +47,27 @@ class WineNotInstalledError(LaunchError):
 
 
 class GameRunner:
-    def run(self, game_path: str, steam_appid: str | None = None, on_compiling : Compiling = None):
+    def run(
+        self,
+        game_path: str,
+        steam_appid: str | None = None,
+        on_compiling: Compiling = None,
+    ):
         raise NotImplementedError
 
 
 class WindowsRunner(GameRunner):
-    def run(self, game_path, steam_appid=None, on_compiling = None):
+    def run(self, game_path, steam_appid=None, on_compiling=None):
         return subprocess.Popen(game_path, cwd=_game_dir(game_path))
 
 
 class LinuxNativeRunner(GameRunner):
-    def run(self, game_path, steam_appid=None, on_compiling = None):
+    def run(self, game_path, steam_appid=None, on_compiling=None):
         return subprocess.Popen([game_path], cwd=_game_dir(game_path))
 
 
 class LinuxSteamRunner(GameRunner):
-    def run(self, game_path, steam_appid, on_compiling = None):
+    def run(self, game_path, steam_appid, on_compiling=None):
         subprocess.Popen(["steam", f"steam://rungameid/{steam_appid}"])
         p = self.find_steam_launch(steam_appid, on_compiling=on_compiling)
 
@@ -72,7 +77,10 @@ class LinuxSteamRunner(GameRunner):
         return p
 
     def find_steam_launch(
-        self, appid: str, timeout: float = TIMEOUT_STEAM_SEARCH , on_compiling: Compiling = None
+        self,
+        appid: str,
+        timeout: float = TIMEOUT_STEAM_SEARCH,
+        on_compiling: Compiling = None,
     ) -> psutil.Process | None:
 
         deadline = time.monotonic() + timeout
@@ -113,7 +121,7 @@ class LinuxWineRunner(GameRunner):
     def __init__(self, wineprefix=None):
         self.wineprefix = wineprefix or os.path.expanduser("~/.wine")
 
-    def run(self, game_path, steam_appid=None, on_compiling = None):
+    def run(self, game_path, steam_appid=None, on_compiling=None):
         game_exe = os.path.basename(game_path)  # este devuelve con el .exe
 
         env = os.environ.copy()

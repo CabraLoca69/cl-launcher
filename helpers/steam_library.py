@@ -95,24 +95,24 @@ def _read_manifest(path: Path) -> SteamApp | None:
 
 
 def library_folders(steamapps: Path) -> list[Path]:
-    vdf= steamapps/"libraryfolders.vdf"
+    vdf = steamapps / "libraryfolders.vdf"
     if not vdf.is_file():
         return []
 
-    try: 
+    try:
         text = (vdf).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
         logger.warning("No se pudo leer %s: %s", vdf, e)
         return []
-    
+
     return _steam_paths(text)
 
-    
-def _steam_paths(text : str) -> list[Path]:
-    """Busca todos los paths en el libraryfolders.vdf de steam root """
+
+def _steam_paths(text: str) -> list[Path]:
+    """Busca todos los paths en el libraryfolders.vdf de steam root"""
     paths = []
     for path in re.findall(r'"path"\s+"([^"]*)"', text):
-        paths.append(Path(str(path).replace('\\\\', '\\')))
+        paths.append(Path(str(path).replace("\\\\", "\\")))
     return paths
 
 
@@ -161,16 +161,20 @@ def find_steam_games(
             for path in steam_paths:
                 if not path.is_dir():
                     continue
-            
-                games.extend(_scan_library(path/"steamapps", str(path), detector, on_progress, cancelled))
+
+                games.extend(
+                    _scan_library(
+                        path / "steamapps", str(path), detector, on_progress, cancelled
+                    )
+                )
 
                 if cancelled():
                     return []
-            
+
             return games
 
     return _scan_library(steamapps, folder, detector, on_progress, cancelled)
-    
+
 
 def _scan_library(
     steamapps: Path,
@@ -179,7 +183,7 @@ def _scan_library(
     on_progress: Progress = None,
     cancelled: Cancelled = lambda: False,
 ) -> list[tuple[str, str, str]]:
-    
+
     selected_path = Path(folder)
     found_games = []
 
@@ -220,3 +224,24 @@ def _scan_library(
         found_games.append((app.name, main_exe, app.appid))
 
     return found_games
+
+
+def steam_icon(steam_root: Path, appid: str) -> Path | None:
+    steamicons_path = steam_root / "appcache" / "librarycache" / appid
+    hexa = "0123456789abcdef"
+
+    if not steamicons_path.is_dir():
+        return None
+
+    f = steamicons_path.iterdir()
+    for t in f:
+        if not t.is_file():
+            continue
+        if t.suffix != ".jpg":
+            continue
+
+        name = t.stem.lower()
+        if len(name) == 40 and all(c in hexa for c in name):
+            return t
+
+    return None

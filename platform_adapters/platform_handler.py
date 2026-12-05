@@ -8,6 +8,7 @@ from .menus_handler import LinuxMenuOptions, WindowsMenuOptions
 from .paths_handler import LinuxGoToFolder, WindowsGoToFolder
 from .runners_handler import LinuxSelector, WindowsRunner
 from .shortcuts_handler import LinuxShortcutCreator, WindowsShortcutCreator
+from .steam_handler import LinuxSteamLocator, WindowsSteamLocator
 
 
 def _detect_os() -> str:
@@ -28,6 +29,7 @@ PLATFORM_METHODS = {
         "exedetect": WindowsExecutableDetector,
         "paths": WindowsGoToFolder,
         "icons": WindowsIconProvider,
+        "steam": WindowsSteamLocator,
     },
     "linux": {
         "runner": LinuxSelector,
@@ -36,6 +38,7 @@ PLATFORM_METHODS = {
         "exedetect": UnixExecutableDetector,
         "paths": LinuxGoToFolder,
         "icons": LinuxIconProvider,
+        "steam": LinuxSteamLocator,
     },
 }
 
