@@ -154,12 +154,12 @@ class GameLauncherController:
         try:
             proc= psutil.Process(session.pid)
             sons= proc.children(recursive=True)
-            proc.terminate()
             for son in sons:
                 try:
                     son.terminate()
                 except psutil.NoSuchProcess:
                     pass
+            proc.terminate()
             
             logger.info(
                 "Juego '%s' (%s) cerrado forzosamente.", game_name, platform_name
