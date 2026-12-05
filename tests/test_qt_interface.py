@@ -353,11 +353,60 @@ def test_icons_load_in_the_background(store, bus, no_icons):
     assert not tab.detail_panel._icon.isNull()  # el detalle abierto también lo recibe
 
 
+@pytest.fixture
+def icon_calls(monkeypatch):
+    """Anota con qué se pidió cada ícono (ruta, appid)."""
+    calls = []
+
+    def game_icon(self, path, steam_appid=None):
+        calls.append((path, steam_appid))
+        return os.path.join(qt_interface.ICONS, "no_icon.ico")
+
+    monkeypatch.setattr(qt_interface.DataManager, "game_icon", game_icon)
+    return calls
+
+
+def _steam_tab(store):
+    store.add_platform("steam")
+    store.add_game("steam", "Valheim", "/g/valheim.exe")
+    tab = qt_interface.PlatformTab("steam")
+    tab.show()
+    return tab
+
+
+def test_icons_of_steam_games_are_asked_with_the_appid(store, bus, icon_calls):
+    """Con el appid, `game_icon` usa el ícono de Steam en vez del exe."""
+    tab = _steam_tab(store)
+    store.set_steam_appid("steam", "Valheim", "892970")
+    tab.fill_games(
+        qt_interface.DataManager().collect_platform_data("steam", with_icons=False)[
+            "grouped"
+        ]
+    )
+    _wait(lambda: icon_calls)
+    assert icon_calls == [("/g/valheim.exe", "892970")]
+
+
+def test_setting_the_steam_id_reloads_the_icon(store, bus, icon_calls):
+    tab = _steam_tab(store)
+    tab.fill_games(
+        qt_interface.DataManager().collect_platform_data("steam", with_icons=False)[
+            "grouped"
+        ]
+    )
+    _wait(lambda: icon_calls)
+
+    tab._set_steam_id("Valheim", "892970")
+
+    _wait(lambda: len(icon_calls) == 2)
+    assert icon_calls[1] == ("/g/valheim.exe", "892970")
+
+
 def test_icons_stop_loading_when_cancelled(store, bus, no_icons, monkeypatch):
     """Al reconstruir o borrar la pestaña, el hilo de íconos deja de trabajar."""
     calls = []
 
-    def slow_icon(self, path):
+    def slow_icon(self, path, steam_appid=None):
         calls.append(path)
         time.sleep(0.01)
         return os.path.join(qt_interface.ICONS, "no_icon.ico")

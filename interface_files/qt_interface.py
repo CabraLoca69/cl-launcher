@@ -1160,16 +1160,20 @@ class PlatformTab(QWidget):
 
     def _load_missing_icons(self) -> None:
         """Saca los íconos que faltan en otro hilo (wrestool tarda con cada exe nuevo)."""
-        paths = [g["path"] for g in self._all_games if g["path"] not in _ICONS]
-        if not paths:
+        missing = [
+            (g["path"], g["steam_appid"])
+            for g in self._all_games
+            if g["path"] not in _ICONS
+        ]
+        if not missing:
             return
 
         def job(report, cancelled):
             manager = DataManager()
-            for path in paths:
+            for path, appid in missing:
                 if cancelled():
                     return
-                report((path, manager.game_icon(path)))
+                report((path, manager.game_icon(path, appid)))
 
         if self._icons_task is not None:
             self._icons_task.cancel()
@@ -1274,7 +1278,12 @@ class PlatformTab(QWidget):
 
         game_name = result
         icon = PlatformHandler().get("icons").get_icon(exe_path)
-        game_data = {"icon": icon, "name": game_name, "path": exe_path}
+        game_data = {
+            "icon": icon,
+            "name": game_name,
+            "path": exe_path,
+            "steam_appid": None,
+        }
 
         # actualizo el árbol sin recargar todo desde cero
         self._add_game_item(game_data)
@@ -1311,6 +1320,15 @@ class PlatformTab(QWidget):
         store.set_steam_appid(self.platform_name, game_name, value)
         if self.detail_panel.current_game == game_name:
             self.detail_panel.sync_steam_id()
+        self._reload_icon(game_name, value)
+
+    def _reload_icon(self, game_name: str, steam_appid: str) -> None:
+        """Con el appid nuevo el ícono puede salir de Steam: se vuelve a pedir."""
+        for game in self._all_games:
+            if game["name"] == game_name:
+                game["steam_appid"] = steam_appid
+                _ICONS.pop(game["path"], None)
+        self._load_missing_icons()
 
     def _game_path(self, game_name):
         game = store.get_game(self.platform_name, game_name)
