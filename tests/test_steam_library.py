@@ -343,3 +343,34 @@ def test_cancel_stops_before_the_next_disk(two_disks, detector):
     )  # fmt: skip
     assert games == []
     assert len(seen) == 1
+
+
+# ---------------- ícono que guarda Steam para su biblioteca ----------------
+ICON_HASH = "2f64c9a826e2c6cf3253fea4834c2e612db09143"
+
+
+def _librarycache(root: Path, appid: str) -> Path:
+    """Como la carpeta real: el ícono, imágenes grandes y subcarpetas con nombre de hash."""
+    folder = root / "appcache" / "librarycache" / appid
+    (folder / "1637482fa841381d2b9d7a88fe3dc4d9aee17485").mkdir(parents=True)
+    (folder / "1637482fa841381d2b9d7a88fe3dc4d9aee17485" / "header.jpg").touch()
+    (folder / "logo.png").touch()
+    (folder / "library_600x900.jpg").touch()
+    return folder
+
+
+def test_steam_icon_is_the_jpg_named_with_a_hash(tmp_path):
+    folder = _librarycache(tmp_path, "892970")
+    (folder / f"{ICON_HASH}.jpg").touch()
+    assert steam_library.steam_icon(tmp_path, "892970") == folder / f"{ICON_HASH}.jpg"
+
+
+def test_steam_icon_none_when_steam_has_no_icon(tmp_path):
+    _librarycache(tmp_path, "892970")
+    assert steam_library.steam_icon(tmp_path, "892970") is None
+
+
+def test_steam_icon_none_when_steam_never_saw_the_game(tmp_path):
+    """Pasa con los accesos directos externos (ID de 64 bits) o un appid mal cargado."""
+    _librarycache(tmp_path, "892970")
+    assert steam_library.steam_icon(tmp_path, "367520") is None

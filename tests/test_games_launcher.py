@@ -1,4 +1,6 @@
 import os
+import subprocess
+import sys
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -287,3 +289,76 @@ def test_compiling_shaders_reaches_the_bus(store, fake_launch, monkeypatch):
     GameLauncherController().launch_game("a")
 
     assert events[:2] == [("compiling", "steam", "a"), ("started", "steam", "a")]
+
+
+# Un padre que lanza un hijo y lo espera, como el reaper de Steam con el juego.
+PARENT = """
+import subprocess, sys
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+print(child.pid, flush=True)
+child.wait()
+"""
+
+
+def test_force_close_also_closes_the_child_processes(store):
+    """En Steam el pid de la sesión es el reaper: el juego es uno de sus hijos."""
+    with subprocess.Popen([sys.executable, "-c", PARENT], stdout=subprocess.PIPE) as p:
+        assert p.stdout is not None
+        child = psutil.Process(int(p.stdout.readline()))
+        try:
+            store.add_game("steam", "a", "/g/a")
+            store.start_session(store.get_game("steam", "a").id, "pc", p.pid)
+
+            GameLauncherController().force_close_game("steam", "a")
+
+            _, alive = psutil.wait_procs([psutil.Process(p.pid), child], timeout=5)
+            assert alive == []
+        finally:
+            for proc in (child, p):
+                try:
+                    proc.kill()
+                except psutil.NoSuchProcess:
+                    pass
+
+
+def test_force_close_continues_if_a_child_is_already_gone(store, monkeypatch):
+    """Al cerrar uno, otros se cierran solos antes de que les toque."""
+    closed = []
+
+    def proc(name, gone=False, children=()):
+        def terminate():
+            if gone:
+                raise psutil.NoSuchProcess(1)
+            closed.append(name)
+
+        return SimpleNamespace(
+            terminate=terminate, children=lambda recursive=False: list(children)
+        )
+
+    reaper = proc("reaper", children=[proc("wine", gone=True), proc("game")])
+    controller = GameLauncherController()  # al crearse cierra las sesiones huérfanas
+    store.add_game("steam", "a", "/g/a")
+    store.start_session(store.get_game("steam", "a").id, "pc", 1234)
+    monkeypatch.setattr(games_launcher.psutil, "Process", lambda pid: reaper)
+    monkeypatch.setattr(games_launcher, "is_session_alive", lambda session: True)
+
+    controller.force_close_game("steam", "a")
+
+    assert sorted(closed) == ["game", "reaper"]
+
+
+def test_force_close_does_not_touch_a_reused_pid(store, monkeypatch):
+    """La sesión quedó abierta y su PID ahora es de otro programa: no se cierra."""
+    with subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(60)"]
+    ) as other:
+        try:
+            stale = _session(other.pid, datetime(2020, 1, 1))
+            monkeypatch.setattr(store, "open_session_for", lambda platform, game: stale)
+
+            GameLauncherController().force_close_game("steam", "a")
+
+            _, alive = psutil.wait_procs([psutil.Process(other.pid)], timeout=1)
+            assert [p.pid for p in alive] == [other.pid]
+        finally:
+            other.kill()

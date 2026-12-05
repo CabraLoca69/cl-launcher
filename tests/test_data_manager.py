@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 
 from data_access.datafiles import ICONS
 from helpers import data_manager
@@ -42,9 +43,13 @@ class _Icons:
         return self.result
 
 
-def _use_icons(monkeypatch, provider):
+def _use_icons(monkeypatch, provider, steam_root=None):
+    """`steam_root`: la instalación de Steam que "encuentra" el SO (None: no hay)."""
+
     class Handler:
         def get(self, name):
+            if name == "steam":
+                return SimpleNamespace(root=lambda: steam_root)
             assert name == "icons"
             return provider
 
@@ -57,7 +62,7 @@ def test_collect_without_icons_does_not_look_for_them(store, monkeypatch):
     data = DataManager().collect_platform_data("steam", with_icons=False)
     assert data == {
         "platform": "steam",
-        "grouped": [{"name": "a", "path": "/a.exe", "icon": None}],
+        "grouped": [{"name": "a", "path": "/a.exe", "steam_appid": None, "icon": None}],
     }
 
 
@@ -85,3 +90,41 @@ def test_game_icon(monkeypatch):
 def test_game_icon_generic_when_exe_has_none(monkeypatch):
     _use_icons(monkeypatch, _Icons(result=None))
     assert DataManager().game_icon("/a.exe") == os.path.join(ICONS, "no_icon.ico")
+
+
+# ---------------- juegos de Steam: el ícono de la biblioteca de Steam ----------------
+def _steam_icon(root):
+    icon = root / "appcache" / "librarycache" / "892970" / f"{'a' * 40}.jpg"
+    icon.parent.mkdir(parents=True)
+    icon.touch()
+    return icon
+
+
+def test_game_icon_of_a_steam_game_comes_from_steam(tmp_path, monkeypatch):
+    """El exe puede ser un lanzador con el ícono del anti-cheat (Sea of Thieves)."""
+    icon = _steam_icon(tmp_path)
+    _use_icons(monkeypatch, _Icons(fail=True), steam_root=tmp_path)
+    assert DataManager().game_icon("/a.exe", "892970") == str(icon)
+
+
+def test_game_icon_without_steam_icon_uses_the_exe(tmp_path, monkeypatch):
+    _steam_icon(tmp_path)
+    _use_icons(monkeypatch, _Icons(result="/cache/a.png"), steam_root=tmp_path)
+    assert DataManager().game_icon("/a.exe", "367520") == "/cache/a.png"
+
+
+def test_game_icon_without_steam_installed_uses_the_exe(monkeypatch):
+    _use_icons(monkeypatch, _Icons(result="/cache/a.png"), steam_root=None)
+    assert DataManager().game_icon("/a.exe", "892970") == "/cache/a.png"
+
+
+def test_collect_passes_the_appid_to_the_ui_and_uses_it(store, tmp_path, monkeypatch):
+    """La UI saca los íconos después, en otro hilo: necesita el appid de cada juego."""
+    icon = _steam_icon(tmp_path)
+    _use_icons(monkeypatch, _Icons(fail=True), steam_root=tmp_path)
+    store.add_game("steam", "Valheim", "/v/valheim.exe")
+    store.set_steam_appid("steam", "Valheim", "892970")
+
+    [game] = DataManager().collect_platform_data("steam")["grouped"]
+
+    assert (game["steam_appid"], game["icon"]) == ("892970", str(icon))
