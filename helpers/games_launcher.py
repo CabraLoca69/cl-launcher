@@ -161,6 +161,10 @@ class GameLauncherController:
                 except psutil.NoSuchProcess:
                     pass
             
+            logger.info(
+                "Juego '%s' (%s) cerrado forzosamente.", game_name, platform_name
+            )
+            
                     
         except psutil.NoSuchProcess:
             logger.warning(
@@ -168,8 +172,3 @@ class GameLauncherController:
             )
         except Exception:
             logger.exception("Error al cerrar el juego '%s'", game_name)
-        
-        def _log(self):
-            logger.info(
-                "Juego '%s' (%s) cerrado forzosamente.", game_name, platform_name
-            )
