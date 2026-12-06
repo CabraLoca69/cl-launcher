@@ -1,11 +1,12 @@
 """Dónde está instalado Steam: ahí está `appcache`, que no viaja con las bibliotecas."""
 
 import sys
+from pathlib import Path
 
 import pytest
 
 from platform_adapters.platform_handler import PlatformHandler
-from platform_adapters.steam_handler import LinuxSteamLocator
+from platform_adapters.steam_handler import LinuxSteamLocator, WindowsSteamLocator
 
 linux_only = pytest.mark.skipif(
     not sys.platform.startswith("linux"), reason="rutas de Steam en Linux"
@@ -59,3 +60,39 @@ def test_linux_root_none_without_steam(home):
 
 def test_platform_handler_offers_it():
     assert hasattr(PlatformHandler().get("steam"), "root")
+
+
+# ______________ WINDOWS ______________
+windows_only = pytest.mark.skipif(sys.platform != "win32", reason="registro de Windows")
+
+
+@pytest.fixture
+def registry(monkeypatch):
+    r"""`HKCU\Software\Valve\Steam` falso: lo que haya en el dict es lo que leyó."""
+    import winreg
+
+    values: dict[str, str] = {}
+
+    class Key:
+        def __enter__(self):
+            if not values:
+                raise FileNotFoundError("no está la clave")
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+    monkeypatch.setattr(winreg, "OpenKey", lambda *_: Key())
+    monkeypatch.setattr(winreg, "QueryValueEx", lambda _, name: (values[name], 1))
+    return values
+
+
+@windows_only
+def test_windows_root_reads_steam_path_from_registry(registry):
+    registry["SteamPath"] = "c:/program files (x86)/steam"  # así lo guarda Steam
+    assert WindowsSteamLocator().root() == Path(r"C:\Program Files (x86)\Steam")
+
+
+@windows_only
+def test_windows_root_none_without_steam(registry):
+    assert WindowsSteamLocator().root() is None

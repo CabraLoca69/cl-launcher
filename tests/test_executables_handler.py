@@ -16,6 +16,10 @@ def test_windows_detects_by_extension():
     assert not d.is_executable("readme.txt")
 
 
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="en Windows os.access(X_OK) siempre es True",
+)
 def test_unix_detects_by_exec_bit(tmp_path):
     f = tmp_path / "bin"
     f.write_text("")

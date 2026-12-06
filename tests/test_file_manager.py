@@ -315,3 +315,16 @@ def test_cancelled_rescan_does_not_save_half(fm, store, tmp_path):
     )
 
     assert store.list_games("lin") == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="rutas de Windows")
+@pytest.mark.xfail(
+    strict=True,
+    reason="QFileDialog da 'C:/...' y los juegos de Steam se guardan con barras invertidas",
+)
+def test_windows_delete_folder_hides_games_saved_with_backslashes(fm, store):
+    store.add_folder("steam", "C:/Program Files (x86)/Steam")
+    store.add_game(
+        "steam", "a", r"C:\Program Files (x86)\Steam\steamapps\common\A\a.exe"
+    )
+    assert fm.delete_folder("steam", "C:/Program Files (x86)/Steam") == ["a"]

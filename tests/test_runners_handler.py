@@ -1,3 +1,4 @@
+import sys
 import time
 from types import SimpleNamespace
 
@@ -7,6 +8,7 @@ from platform_adapters.runners_handler import (
     LaunchError,
     LinuxSteamRunner,
     LinuxWineRunner,
+    WindowsRunner,
 )
 
 
@@ -155,3 +157,18 @@ def test_no_announcement_without_shaders(scans):
 def test_announcement_is_optional(scans):
     scans.extend([[fossilize(VALHEIM)]] * 3 + [[reaper(VALHEIM)]])
     assert find(VALHEIM) is not None  # sin callback no rompe
+
+
+# ______________ WINDOWS ______________
+@pytest.mark.skipif(sys.platform != "win32", reason="CreateProcess de Windows")
+def test_windows_runs_from_game_folder_with_spaces(tmp_path):
+    """Ruta con espacios y cwd en la carpeta del juego (lee sus archivos relativos)."""
+    game_dir = tmp_path / "Hollow Knight"
+    game_dir.mkdir()
+    bat = game_dir / "juego.bat"
+    bat.write_text("@echo off\r\necho %CD%> cwd.txt\r\n")
+
+    process = WindowsRunner().run(str(bat))
+
+    assert process.wait(timeout=10) == 0
+    assert (game_dir / "cwd.txt").read_text().strip() == str(game_dir)

@@ -374,3 +374,14 @@ def test_steam_icon_none_when_steam_never_saw_the_game(tmp_path):
     """Pasa con los accesos directos externos (ID de 64 bits) o un appid mal cargado."""
     _librarycache(tmp_path, "892970")
     assert steam_library.steam_icon(tmp_path, "367520") is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="rutas de Windows")
+def test_windows_root_chosen_with_forward_slashes(two_disks, tmp_path, detector):
+    """QFileDialog da `C:/...` y Steam escribe `C:\\...` en libraryfolders.vdf."""
+    main, other = two_disks
+    escaped = [str(p).replace("\\", "\\\\") for p in (main.parent, other.parent)]
+    _libraryfolders(main, *escaped)
+    chosen = str(main.parent).replace("\\", "/")
+    games = steam_library.find_steam_games(main, chosen, detector)
+    assert _names(games) == ["Satisfactory", "Valheim"]
