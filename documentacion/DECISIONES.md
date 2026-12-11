@@ -77,3 +77,8 @@ de esos juegos: a veces pierde el proceso apenas arranca.
 mano el id que Steam le dio a ese acceso y lanzarlo por Steam desde el 
 launcher, que es el que cuenta las horas. `WindowsMenuOptions` no la tiene a 
 propósito: no agregarla.
+
+# Steam en Linux:
+- **Problema conocido: el plazo de `TIMEOUT_STEAM_SEARCH` (60s).** Mide desde el `steam://rungameid` hasta que aparece el reaper; solo la compilación lo estira. Si Steam tarda más (cliente cerrado que arranca o se actualiza, términos y condiciones, elegir idioma, opciones de lanzamiento, actualización pendiente), el launcher avisa "Steam no lanzó el juego" pero el juego abre igual: **no se ve ni se cuentan las horas**. No se averiguó qué proceso figura durante esos diálogos; si tuvieran una señal (como `fossilize_replay` para los sombreadores), podrían estirar el plazo igual. Cancelar en Steam entre sombreadores y reaper también se come el plazo entero (ya no bloquea otros lanzamientos).
+- **Reaper en `INVALID_NAMES`** Se mantiene al reaper en la lista de nombres invalidos porque al lanzar por steam se busca directamente, esa lista solo se usa
+para que al lanzar por wine no se enganche al proceso equivocado, como se dice en el punto anterior, cabe la posibilidad de que reaper nazca y muera inmediatamente por compilacion de shaders u otra razon. Con esta lista wine busca el proceso real y no se engancha a reaper.
