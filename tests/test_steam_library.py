@@ -104,6 +104,28 @@ def test_find_steamapps_not_a_library(tmp_path):
     assert steam_library.find_steamapps(str(tmp_path / "juegos" / "Hollow")) is None
 
 
+linux = pytest.mark.skipif(sys.platform != "linux", reason="~/.steam es de Linux")
+
+
+def _dot_steam(home: Path, steam_root: Path) -> Path:
+    """Como `~/.steam`: no tiene steamapps propio, sino symlinks a la instalación."""
+    dot = home / ".steam"
+    other = home / "steamrt32"  # bin32 apunta a una carpeta sin steamapps
+    other.mkdir()
+    dot.mkdir()
+    (dot / "bin32").symlink_to(other)
+    (dot / "root").symlink_to(steam_root)
+    (dot / "steam").symlink_to(steam_root)
+    (dot / "registry.vdf").write_text("")
+    return dot
+
+
+@linux
+def test_find_steamapps_follows_the_symlinks_in_dot_steam(library, tmp_path):
+    dot = _dot_steam(tmp_path, library.parent)
+    assert steam_library.find_steamapps(str(dot)) == library  # la ruta real
+
+
 def test_find_steamapps_missing_folder(tmp_path):
     assert steam_library.find_steamapps(str(tmp_path / "no_existe")) is None
 

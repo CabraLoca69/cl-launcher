@@ -235,6 +235,25 @@ def test_find_games_in_a_non_steam_folder_inside_steamapps(tmp_path):
     assert games == [("ZenlessZoneZero", str(exe), None)]
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="~/.steam es de Linux")
+def test_find_games_in_dot_steam_finds_the_library_games(tmp_path):
+    """Elegir `~/.steam` trae lo mismo que elegir la instalación real.
+
+    `~/.steam/root` apunta a la instalación, que siempre tiene `libraryfolders.vdf`.
+    """
+    steamapps = _steam_library(tmp_path / "share" / "Steam")
+    (steamapps / "libraryfolders.vdf").write_text(
+        f'"libraryfolders"\n{{\n\t"0"\n\t{{\n\t\t"path"\t\t"{steamapps.parent}"\n\t}}\n}}\n'
+    )
+    dot = tmp_path / ".steam"
+    dot.mkdir()
+    (dot / "root").symlink_to(steamapps.parent)
+    assert sorted(file_manager.find_games(str(dot))) == sorted(
+        file_manager.find_games(str(steamapps.parent))
+    )
+    assert len(file_manager.find_games(str(dot))) == 2
+
+
 def test_add_steam_library_saves_names_and_appids(fm, store, tmp_path):
     steamapps = _steam_library(tmp_path)
     fm.add_platform("steam", str(steamapps))
