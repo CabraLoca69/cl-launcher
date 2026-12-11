@@ -52,10 +52,21 @@ def find_steamapps(folder: str) -> Path | None:
         if d.name.lower() == "steamapps":
             return d
 
+    syms = []
+
     # si sigue, no lo encontro, busco para abajo
     for f in path.iterdir():
         if f.is_dir() and f.name.lower() == "steamapps":
             return f
+
+        # guardo los symlinks, para no recorrer 2 veces todo
+        if f.is_symlink():
+            # ya resueltos
+            syms.append(f.resolve())
+
+    for p in syms:
+        if (s := (p / "steamapps")).is_dir():
+            return s
 
     return None
 
@@ -154,7 +165,7 @@ def find_steam_games(
     cancelled: Cancelled = lambda: False,
 ) -> list[tuple[str, str, str]]:
 
-    if Path(folder) in (steamapps, steamapps.parent):
+    if steamapps not in Path(folder).parents:
         steam_paths = library_folders(steamapps)
         if steam_paths:
             games = []
