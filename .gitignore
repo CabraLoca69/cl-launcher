@@ -15,7 +15,6 @@ data/databases/
 data/cloud_files/machine_id.txt
 __pycache__
 upload_err.log  
-documentacion/PENDINGS.md
 *.bat
 *.spec
 *.json
