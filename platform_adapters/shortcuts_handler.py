@@ -15,6 +15,12 @@ logger = logging.getLogger(__name__)
 _SCRIPT = Path(__file__).resolve().parent.parent / "cl_launcher.py"
 
 
+def safe_filename(name: str) -> str:
+    """Quita caracteres invalidos de nombres"""
+    invalid_chars = str.maketrans("", "", '<>:"/\\|?*')
+    return name.translate(invalid_chars)
+
+
 def launcher_target() -> tuple[str, str]:
     """Programa a ejecutar y argumentos previos al `--launch`.
 
@@ -54,7 +60,7 @@ class WindowsShortcutCreator(ShortcutCreator):
         desktop = shell.SpecialFolders("Desktop") if destino_desktop else os.getcwd()
 
         shortcut_path = os.path.join(
-            desktop, f"{os.path.splitext(game_name)[0]} Launcher.lnk"
+            desktop, f"{os.path.splitext(safe_filename(game_name))[0]} Launcher.lnk"
         )
 
         shortcut = shell.CreateShortcut(shortcut_path)
@@ -81,7 +87,7 @@ class WindowsShortcutCreator(ShortcutCreator):
 
             start_menu.mkdir(parents=True, exist_ok=True)
 
-            shortcut_path = start_menu / f"{game_name}.lnk"
+            shortcut_path = start_menu / f"{safe_filename(game_name)}.lnk"
 
             shell = win32com.client.Dispatch("WScript.Shell")
             shortcut = shell.CreateShortcut(str(shortcut_path))

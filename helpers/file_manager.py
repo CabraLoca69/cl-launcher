@@ -64,9 +64,13 @@ class FileManager:
         store.hide_game(platform_name, game_name)
 
     def delete_folder(self, platform_name: str, folder_path: str) -> list[str]:
-        prefix = os.path.join(folder_path, "")  # con separador: /PC no incluye /PC2
+        prefix = os.path.join(
+            _norm_path(folder_path), ""
+        )  # con separador: /PC no incluye /PC2
         removed = [
-            g.name for g in store.list_games(platform_name) if g.path.startswith(prefix)
+            g.name
+            for g in store.list_games(platform_name)
+            if _norm_path(g.path).startswith(prefix)
         ]
         for name in removed:
             self.delete_game(platform_name, name)
@@ -121,13 +125,18 @@ class FileManager:
                 logger.warning("No se pudo eliminar %s: %s", icon_file, e)
 
 
+def _norm_path(path: str) -> str:
+    norm = os.path.normpath(path)
+    return os.path.normcase(norm)
+
+
 def find_games(
     folder: str, on_progress: Progress = None, cancelled: Cancelled = lambda: False
 ) -> list[FoundGame]:
 
     steamapps = find_steamapps(folder)
-    if steamapps is not None:
-        return [
+    if steamapps:
+        games = [
             FoundGame(*t)
             for t in find_steam_games(
                 steamapps,
@@ -137,6 +146,10 @@ def find_games(
                 cancelled=cancelled,
             )
         ]
+
+        if games:
+            return games
+
     return _walk_games(folder, on_progress, cancelled)
 
 
