@@ -64,3 +64,16 @@ volver a sincronizar o agregarlo se perdía su historial.
 pone `position = NULL` y oculta sus juegos. Las sesiones se conservan. Volver a 
 agregarlos (o reescanear) los muestra con su historial.
 
+
+---
+
+## "Steam ID" a mano solo en Linux
+
+**Contexto:** en Linux es común agregar a Steam juegos que no son de Steam 
+(ej. Genshin Impact) para correrlos con Proton. Steam no cuenta bien las horas 
+de esos juegos: a veces pierde el proceso apenas arranca.
+**Decisión:** la opción "Steam ID" del menú de un juego existe solo en 
+`LinuxMenuOptions` (`platform_adapters/menus_handler.py`). Sirve para cargar a 
+mano el id que Steam le dio a ese acceso y lanzarlo por Steam desde el 
+launcher, que es el que cuenta las horas. `WindowsMenuOptions` no la tiene a 
+propósito: no agregarla.

@@ -1,3 +1,4 @@
+import ntpath
 import os
 import sys
 
@@ -218,6 +219,22 @@ def test_find_games_in_a_steam_library_uses_the_manifests(tmp_path):
     ]  # fmt: skip
 
 
+def test_find_games_in_a_steam_game_folder_keeps_its_appid(tmp_path):
+    steamapps = _steam_library(tmp_path)
+    games = file_manager.find_games(str(steamapps / "common" / "Valheim"))
+    assert games == [
+        ("Valheim", str(steamapps / "common/Valheim/valheim.exe"), "892970")
+    ]
+
+
+def test_find_games_in_a_non_steam_folder_inside_steamapps(tmp_path):
+    """Ej. Zenless Zone Zero, que HoYoPlay instala en steamapps/common."""
+    steamapps = _steam_library(tmp_path)
+    exe = _exe(steamapps / "common" / "ZenlessZoneZero" / "ZenlessZoneZero.exe")
+    games = file_manager.find_games(str(exe.parent))
+    assert games == [("ZenlessZoneZero", str(exe), None)]
+
+
 def test_add_steam_library_saves_names_and_appids(fm, store, tmp_path):
     steamapps = _steam_library(tmp_path)
     fm.add_platform("steam", str(steamapps))
@@ -317,12 +334,11 @@ def test_cancelled_rescan_does_not_save_half(fm, store, tmp_path):
     assert store.list_games("lin") == []
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="rutas de Windows")
-@pytest.mark.xfail(
-    strict=True,
-    reason="QFileDialog da 'C:/...' y los juegos de Steam se guardan con barras invertidas",
-)
-def test_windows_delete_folder_hides_games_saved_with_backslashes(fm, store):
+def test_windows_delete_folder_hides_games_saved_with_backslashes(
+    fm, store, monkeypatch
+):
+    # Simula Windows en cualquier SO: `os.path` pasa a ser `ntpath`, el de Windows.
+    monkeypatch.setattr(os, "path", ntpath)
     store.add_folder("steam", "C:/Program Files (x86)/Steam")
     store.add_game(
         "steam", "a", r"C:\Program Files (x86)\Steam\steamapps\common\A\a.exe"

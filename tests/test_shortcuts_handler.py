@@ -89,8 +89,20 @@ def test_windows_start_menu_shortcut_launches_with_platform(tmp_path, monkeypatc
     assert lnk.IconLocation.startswith(GAME_EXE)
 
 
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Hollow Knight", "Hollow Knight"),
+        ("Batman: Arkham Knight", "Batman Arkham Knight"),
+        ('a<b>c:d"e/f\\g|h?i*j', "abcdefghij"),
+    ],
+)
+def test_safe_filename_drops_chars_windows_rejects(name, expected):
+    """Solo para el nombre del archivo: el `--launch` lleva el nombre real."""
+    assert shortcuts_handler.safe_filename(name) == expected
+
+
 @windows
-@pytest.mark.xfail(strict=True, reason="':' no es válido en un nombre de archivo")
 def test_windows_shortcut_for_steam_name_with_colon(tmp_path, monkeypatch):
     """Muchos nombres de la tienda tienen ':' (ej. 'Batman: Arkham Knight')."""
     monkeypatch.chdir(tmp_path)
