@@ -86,6 +86,10 @@ Al escanear una biblioteca de Steam el appid ya se guarda solo (`store.set_steam
 - **Carga manual cómoda** (exe en otra carpeta, accesos directos, mods):
   - **Pegar el link de la tienda** en vez del número: sacar el ID de `store.steampowered.com/app/367520/...` con el regex `/app/(\d+)`; aceptar también el número solo.
   - **Elegir de una lista:** con `read_manifests` ya se tiene la lista de instalados (nombre + ID). El diálogo puede ser un buscador ("Hollow Knight · 367520") en vez de un campo vacío.
+  - **Juegos externos en la misma lista** (los agregados a Steam a mano): están en `<raíz de Steam>/userdata/<usuario>/config/shortcuts.vdf`, con nombre e ID. Puede haber varios usuarios, y el archivo no existe si nunca se agregó ninguno.
+    - **Formato:** binario, el mismo árbol que `appinfo.vdf` (ver "Formato" más arriba), pero las claves son texto terminado en `\0` en vez de un índice. De cada juego interesan `appid` (`0x02`, 4 bytes) y `AppName` (`0x01`); comparar las claves sin distinguir mayúsculas.
+    - **ID a guardar:** el de 64 bits, `(appid << 32) | 0x02000000`, con `appid` leído **sin signo** (`<I`). Es el que necesita `steam://rungameid/`; `find_steam_launch` (`platform_adapters/runners_handler.py:79`) ya saca el corto.
+    - **Verificado 2026-12-13 en esta PC:** se leen los 5 externos (Genshin Impact: `3307371023` → `14205050379556618240`). Falta probar el lanzamiento con los IDs calculados.
   - **Último recurso:** la API pública de la tienda (`store.steampowered.com/api/storesearch/?term=...`). Necesita internet y desambiguar.
 - **Mayúsculas:** en Linux comparar `installdir` tal cual; en Windows sin distinguir mayúsculas.
 
@@ -105,3 +109,14 @@ Lo de "convierte en cada llamada" no pasa: `ico_to_png` (`helpers/icon_utils.py:
 `data/icons/*.png` está en `.gitignore`: en una instalación nueva, si el primero es `_fallback_icon`, `no_icon.png` queda de 16×16 y la UI lo estira a 128. Comprobado: `ico_to_png(ico, size=(16, 16))` y después `ico_to_png(ico)` → los dos devuelven el de 16×16. Hoy acá se ve bien porque el `no_icon.png` local es de 256.
 
 **Ideas:** poner el tamaño en el nombre (`no_icon_16.png`), o que `_fallback_icon` no pase `size` (siempre el grande; la UI lo achica). Va junto con el bug 4 de `PENDIENTES_WINDOWS.md` (íconos de 16×16).
+
+# Logs a un archivo (backend)
+**Hoy** nadie configura `logging`: Python usa `logging.lastResort`, que manda a stderr solo de `WARNING` para arriba, sin fecha, nivel ni módulo. Los `logger.info` no se ven nunca. En Windows congelado (`--noconsole`, `build.py:55`) no hay stderr y **se pierde todo**: si falla el sync o un `--launch`, no queda rastro.
+
+**Idea:** un `data/launcher.log` (`*.log` ya está en `.gitignore`), configurado una sola vez al principio de `main` (`cl_launcher.py:27`), antes de `run_pending_migration()`, para que queden también los errores de la migración.
+- **Herramientas:** `logging.basicConfig` con `level`, `format` y `handlers`; `logging.handlers.RotatingFileHandler` para que no crezca sin límite. Mantener también un `StreamHandler` para la terminal.
+- **Ojo:**
+  - La ruta tiene que salir de la raíz del proyecto (o del ejecutable congelado), como en `data_access/datafiles.py`, no del directorio actual.
+  - `RotatingFileHandler` no está pensado para varios procesos: la UI y un `--launch` pueden escribir a la vez, y en Windows rotar un archivo abierto por otro proceso falla.
+  - Lo que se loguea al importar (antes de `main`) no llega al archivo.
+- **Primer paso:** Claude escribe el test; el código, el dueño.
